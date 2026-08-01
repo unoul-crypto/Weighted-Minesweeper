@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0d1715">
+  <title>Весовой сапёр</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="hero">
+      <div>
+        <p class="eyebrow">Необычная логика · знакомые правила</p>
+        <h1>Весовой <span>сапёр</span></h1>
+        <p class="subtitle">Цифра в клетке — сумма весов всех мин в её поле зрения. Дроби, отрицательные значения и своя геометрия меняют привычную игру.</p>
+      </div>
+      <div class="hero-tools">
+        <div class="language-switch" role="group" aria-label="Язык интерфейса">
+          <button class="language-button" type="button" data-language="ru" aria-pressed="true">RU</button>
+          <button class="language-button" type="button" data-language="en" aria-pressed="false">EN</button>
+        </div>
+        <div class="brand-mark" aria-hidden="true">
+          <span>Σ</span>
+        </div>
+      </div>
+    </header>
+
+    <section id="modePanel" class="panel mode-panel" aria-labelledby="modeTitle">
+      <p class="step-label">Начало игры</p>
+      <h2 id="modeTitle">Выберите режим</h2>
+      <p class="mode-intro">Играйте самостоятельно или откройте общее поле для участников вашей Tailscale-сети.</p>
+      <div class="mode-actions">
+        <button id="singlePlayerButton" class="mode-card" type="button" disabled>
+          <span class="mode-icon" aria-hidden="true">●</span>
+          <strong>Одиночная игра</strong>
+          <small>Обычная настройка и локальная партия</small>
+        </button>
+        <button id="networkPlayerButton" class="mode-card" type="button" disabled>
+          <span class="mode-icon" aria-hidden="true">◆</span>
+          <strong>Сетевая игра</strong>
+          <small>Создать комнату или войти по коду</small>
+        </button>
+      </div>
+    </section>
+
+    <section id="networkPanel" class="panel network-panel is-hidden" aria-labelledby="networkTitle">
+      <div class="section-heading">
+        <div>
+          <p class="step-label">Совместная партия</p>
+          <h2 id="networkTitle">Сетевая игра</h2>
+        </div>
+        <button id="networkBackButton" class="button button-ghost" type="button">Назад</button>
+      </div>
+      <p class="network-intro">Все игроки открывают адрес запущенного <code>server.js</code>, затем один создаёт комнату, а остальные входят по её коду.</p>
+      <div id="networkForms" class="network-forms">
+        <article class="network-card">
+          <h3>Создать комнату</h3>
+          <label class="field network-field">
+            <span>Ваше имя</span>
+            <input id="hostNameInput" type="text" maxlength="24" value="Хозяин" autocomplete="nickname">
+          </label>
+          <label class="field network-field">
+            <span>Пароль комнаты · необязательно</span>
+            <input id="hostPasswordInput" type="password" maxlength="64" autocomplete="new-password" placeholder="Без пароля">
+          </label>
+          <button id="createRoomButton" class="button button-primary" type="button">Создать комнату</button>
+        </article>
+        <article class="network-card">
+          <h3>Присоединиться</h3>
+          <label class="field network-field">
+            <span>Ваше имя</span>
+            <input id="guestNameInput" type="text" maxlength="24" value="Игрок" autocomplete="nickname">
+          </label>
+          <label class="field network-field">
+            <span>Код комнаты</span>
+            <input id="roomCodeInput" class="room-code-input" type="text" maxlength="5" placeholder="ABCDE" autocomplete="off">
+          </label>
+          <label class="field network-field">
+            <span>Пароль комнаты</span>
+            <input id="guestPasswordInput" type="password" maxlength="64" autocomplete="current-password" placeholder="Если установлен">
+          </label>
+          <button id="joinRoomButton" class="button button-primary" type="button">Войти в комнату</button>
+        </article>
+      </div>
+      <div id="networkWaiting" class="network-waiting is-hidden">
+        <p class="step-label">Комната <strong id="waitingRoomCode">—</strong></p>
+        <h3 id="waitingTitle">Ожидание хозяина</h3>
+        <p id="waitingText">Хозяин комнаты настраивает поле.</p>
+        <div id="waitingPlayers" class="network-players"></div>
+        <section class="room-settings-preview-section" aria-labelledby="waitingSettingsTitle">
+          <h4 id="waitingSettingsTitle">Настройки комнаты</h4>
+          <div id="waitingSettingsPreview" class="room-settings-preview">Ожидаем настройки хозяина…</div>
+        </section>
+        <button id="leaveWaitingButton" class="button button-ghost" type="button">Выйти из комнаты</button>
+      </div>
+      <p id="networkError" class="error-message" role="alert" aria-live="polite"></p>
+    </section>
+
+    <section id="setupPanel" class="panel setup-panel is-hidden" aria-labelledby="setupTitle">
+      <div class="section-heading">
+        <div>
+          <p class="step-label">Шаг 01</p>
+          <h2 id="setupTitle">Настройте поле</h2>
+        </div>
+        <p class="heading-note">Первый ход всегда безопасен</p>
+      </div>
+
+      <div id="networkRoomBar" class="network-room-bar is-hidden">
+        <div><span>Комната</span><strong id="hostRoomCode">—</strong></div>
+        <div id="hostPlayers" class="network-players compact"></div>
+        <p id="networkRoomHint">Первый ход любого участника будет безопасным.</p>
+        <button id="leaveHostRoomButton" class="button button-ghost" type="button">Выйти из комнаты</button>
+      </div>
+
+      <div class="file-actions" aria-label="Сохранение и загрузка">
+        <button id="tutorialButton" class="button button-tutorial" type="button">Обучение</button>
+        <button id="saveSettingsButton" class="button button-ghost" type="button">Сохранить настройки</button>
+        <button id="loadSettingsButton" class="button button-ghost" type="button">Загрузить настройки</button>
+        <button id="loadWorldButton" class="button button-ghost" type="button">Загрузить поле</button>
+        <input id="settingsFileInput" class="sr-only" type="file" accept="application/json,.json">
+        <input id="worldFileInput" class="sr-only" type="file" accept="application/json,.json">
+      </div>
+
+      <div class="dimensions">
+        <label class="field">
+          <span>Ширина</span>
+          <input id="columnsInput" type="number" min="3" max="30" value="10" inputmode="numeric">
+        </label>
+        <span class="dimension-cross">×</span>
+        <label class="field">
+          <span>Высота</span>
+          <input id="rowsInput" type="number" min="3" max="24" value="10" inputmode="numeric">
+        </label>
+      </div>
+
+      <div class="logic-settings">
+        <label class="logic-toggle">
+          <input id="logicModeInput" type="checkbox" checked>
+          <span class="toggle-track" aria-hidden="true"><i></i></span>
+          <span class="toggle-copy">
+            <strong>Поле без угадывания</strong>
+            <small>Генератор постарается создать поле, решаемое только логикой</small>
+          </span>
+        </label>
+        <label class="attempts-field">
+          <span>Количество попыток</span>
+          <input id="logicAttemptsInput" type="number" min="1" max="1000" step="1" value="60" inputmode="numeric">
+          <small>Чем больше число, тем выше шанс найти поле и дольше генерация</small>
+        </label>
+        <label class="counts-toggle">
+          <input id="solverCountsInput" type="checkbox" checked>
+          <span class="toggle-track" aria-hidden="true"><i></i></span>
+          <span class="toggle-copy">
+            <strong>Знать количество мин</strong>
+            <small>Разрешить решателю использовать количество мин каждого веса</small>
+          </span>
+        </label>
+      </div>
+
+      <section class="vision-settings" aria-labelledby="visionTitle">
+        <div class="vision-copy">
+          <p class="step-label">Геометрия обзора</p>
+          <h2 id="visionTitle">Поле зрения клетки</h2>
+          <p>Выберите клетки, чьи мины учитываются центральной клеткой. Центр нельзя выбрать.</p>
+          <button id="resetVisionButton" class="button button-ghost" type="button">Стандартные 8 соседей</button>
+          <p id="visionSolverNote" class="vision-solver-note" aria-live="polite"></p>
+        </div>
+        <div id="visionGrid" class="vision-grid" role="grid" aria-label="Редактор поля зрения 7 на 7"></div>
+      </section>
+
+      <div class="mine-config-header">
+        <div>
+          <p class="step-label">Шаг 02</p>
+          <h2>Задайте мины</h2>
+        </div>
+        <button id="addMineTypeButton" class="button button-ghost" type="button">
+          <span aria-hidden="true">＋</span> Добавить вес
+        </button>
+      </div>
+
+      <div class="mine-table" role="table" aria-label="Типы мин">
+        <div class="mine-table-head" role="row">
+          <span role="columnheader">Вес мины</span>
+          <span role="columnheader">Количество</span>
+          <span aria-hidden="true"></span>
+        </div>
+        <div id="mineTypes" class="mine-types"></div>
+      </div>
+
+      <div class="flag-config-header">
+        <div>
+          <p class="step-label">Шаг 03</p>
+          <h2>Создайте флаги</h2>
+          <p class="config-note">Один флаг может отмечать несколько типов мин</p>
+        </div>
+        <button id="addFlagTypeButton" class="button button-ghost" type="button">
+          <span aria-hidden="true">＋</span> Добавить флаг
+        </button>
+      </div>
+      <div id="flagTypes" class="flag-types" aria-label="Типы флагов"></div>
+
+      <div id="setupError" class="error-message" role="alert" aria-live="polite"></div>
+
+      <div class="setup-footer">
+        <div class="mine-summary">
+          <span>Всего мин</span>
+          <strong id="mineTotal">0</strong>
+          <span id="cellTotal">из 100 клеток</span>
+        </div>
+        <button id="startButton" class="button button-primary" type="button">Создать поле <span aria-hidden="true">→</span></button>
+      </div>
+    </section>
+
+    <section id="gamePanel" class="panel game-panel is-hidden" aria-labelledby="gameTitle">
+      <div class="game-toolbar">
+        <div>
+          <p class="step-label">Поле</p>
+          <h2 id="gameTitle">Игра началась</h2>
+        </div>
+        <div class="stats" aria-label="Статистика игры">
+          <div class="stat"><span>Мины</span><strong id="mineStat">0</strong></div>
+          <div class="stat"><span>Флаги</span><strong id="flagStat">0</strong></div>
+          <div class="stat"><span>Время</span><strong id="timeStat">00:00</strong></div>
+        </div>
+        <div class="toolbar-actions">
+          <button id="saveWorldButton" class="button button-ghost" type="button">Сохранить мир</button>
+          <button id="debugButton" class="button button-debug" type="button" aria-pressed="false">
+            <span class="eye-icon" aria-hidden="true">◉</span> Показать мины
+          </button>
+          <button id="newGameButton" class="button button-ghost" type="button">Новая игра</button>
+        </div>
+      </div>
+
+      <div id="networkGameBar" class="network-game-bar is-hidden">
+        <span>Комната <strong id="gameRoomCode">—</strong></span>
+        <div id="gamePlayers" class="network-players compact"></div>
+        <details class="room-settings-details">
+          <summary>Настройки комнаты</summary>
+          <div id="gameSettingsPreview" class="room-settings-preview compact-preview"></div>
+        </details>
+      </div>
+
+      <div id="gameMessage" class="game-message" aria-live="polite"></div>
+      <div class="board-scroller">
+        <div id="board" class="board" role="grid" aria-label="Игровое поле"></div>
+      </div>
+      <div class="flag-legend-section">
+        <div class="flag-legend-heading">
+          <div>
+            <p class="step-label">Памятка</p>
+            <h3>Выберите флаг</h3>
+          </div>
+          <p>Выбранный флаг ставится правой кнопкой мыши</p>
+        </div>
+        <div id="flagLegend" class="flag-legend" role="listbox" aria-label="Выбор типа флага"></div>
+      </div>
+      <div class="game-help">
+        <span><i class="mouse-left"></i> ЛКМ — открыть клетку</span>
+        <span><i class="flag-small">⚑</i> ПКМ — поставить флаг</span>
+        <span id="networkMarkerHelp" class="is-hidden"><i class="marker-small">●</i> СКМ — общая метка на 10 секунд</span>
+        <span><i class="sum-small">Σ</i> Число — сумма весов в поле зрения</span>
+      </div>
+    </section>
+  </main>
+
+  <div id="tutorialOverlay" class="tutorial-overlay" hidden>
+    <div class="tutorial-backdrop" aria-hidden="true"></div>
+    <div id="tutorialSpotlight" class="tutorial-spotlight is-hidden" aria-hidden="true"></div>
+    <section id="tutorialCard" class="tutorial-card" role="dialog" aria-modal="true" aria-labelledby="tutorialTitle" aria-describedby="tutorialText">
+      <p id="tutorialProgress" class="tutorial-progress">Обучение</p>
+      <h2 id="tutorialTitle">Добро пожаловать</h2>
+      <p id="tutorialText" class="tutorial-text"></p>
+      <div class="tutorial-actions">
+        <button id="tutorialCloseButton" class="button button-ghost" type="button">Не сейчас</button>
+        <div>
+          <button id="tutorialBackButton" class="button button-ghost" type="button">Назад</button>
+          <button id="tutorialNextButton" class="button button-primary" type="button">Начать</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <template id="mineTypeTemplate">
+    <div class="mine-row" role="row">
+      <label>
+        <span class="sr-only">Вес мины</span>
+        <input class="weight-input" type="text" inputmode="decimal" value="1" autocomplete="off">
+      </label>
+      <label>
+        <span class="sr-only">Количество мин</span>
+        <input class="count-input" type="number" min="1" step="1" value="10" inputmode="numeric">
+      </label>
+      <button class="remove-type-button" type="button" aria-label="Удалить тип мин">×</button>
+    </div>
+  </template>
+
+  <template id="flagTypeTemplate">
+    <article class="flag-type-card">
+      <div class="flag-main-fields">
+        <label class="color-field" title="Цвет флага">
+          <span class="sr-only">Цвет флага</span>
+          <input class="flag-color-input" type="color" value="#c8f44c">
+        </label>
+        <label class="flag-name-field">
+          <span>Название флага</span>
+          <input class="flag-name-input" type="text" value="Универсальный" maxlength="28" autocomplete="off">
+        </label>
+        <button class="remove-flag-button" type="button" aria-label="Удалить тип флага">×</button>
+      </div>
+      <fieldset class="flag-matches">
+        <legend>Подходит для мин</legend>
+        <div class="flag-match-options"></div>
+      </fieldset>
+    </article>
+  </template>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

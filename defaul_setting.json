@@ -1,0 +1,75 @@
+{
+  "kind": "weighted-minesweeper-settings",
+  "version": 1,
+  "settings": {
+    "rows": 10,
+    "columns": 10,
+    "logicMode": true,
+    "logicAttempts": 60,
+    "solverKnowsCounts": true,
+    "visionOffsets": [
+      [
+        -1,
+        -1
+      ],
+      [
+        -1,
+        0
+      ],
+      [
+        -1,
+        1
+      ],
+      [
+        0,
+        -1
+      ],
+      [
+        0,
+        1
+      ],
+      [
+        1,
+        -1
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        1
+      ]
+    ],
+    "mines": [
+      {
+        "id": "mine-3",
+        "weight": "1",
+        "count": 10
+      },
+      {
+        "id": "mine-4",
+        "weight": "-1",
+        "count": 4
+      }
+    ],
+    "flags": [
+      {
+        "id": "flag-3",
+        "name": "+1",
+        "color": "#c8f44c",
+        "mineTypeIds": [
+          "mine-3"
+        ]
+      },
+      {
+        "id": "flag-4",
+        "name": "-1",
+        "color": "#ff646f",
+        "mineTypeIds": [
+          "mine-4"
+        ]
+      }
+    ]
+  }
+}
