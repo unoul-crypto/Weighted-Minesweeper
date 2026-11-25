@@ -29,19 +29,24 @@
     <section id="modePanel" class="panel mode-panel" aria-labelledby="modeTitle">
       <p class="step-label">Начало игры</p>
       <h2 id="modeTitle">Выберите режим</h2>
-      <p class="mode-intro">Играйте самостоятельно или откройте общее поле для участников вашей Tailscale-сети.</p>
       <div class="mode-actions">
+        <button id="quickPlayButton" class="mode-card mode-card-primary" type="button" disabled>
+          <span class="mode-icon" aria-hidden="true">▶</span>
+          <strong>Быстрая игра</strong>
+          <small>Поле 5 × 5 с минами +1 и −1</small>
+        </button>
         <button id="singlePlayerButton" class="mode-card" type="button" disabled>
           <span class="mode-icon" aria-hidden="true">●</span>
-          <strong>Одиночная игра</strong>
-          <small>Обычная настройка и локальная партия</small>
+          <strong>Своя игра</strong>
+          <small>Настройте поле, веса мин и флаги</small>
         </button>
-        <button id="networkPlayerButton" class="mode-card" type="button" disabled>
+        <button id="networkPlayerButton" class="mode-card network-only" type="button" disabled>
           <span class="mode-icon" aria-hidden="true">◆</span>
           <strong>Сетевая игра</strong>
           <small>Создать комнату или войти по коду</small>
         </button>
       </div>
+      <button id="menuTutorialButton" class="button button-tutorial mode-tutorial" type="button" disabled>Обучение</button>
     </section>
 
     <section id="networkPanel" class="panel network-panel is-hidden" aria-labelledby="networkTitle">
@@ -113,7 +118,8 @@
         <button id="leaveHostRoomButton" class="button button-ghost" type="button">Выйти из комнаты</button>
       </div>
 
-      <div class="file-actions" aria-label="Сохранение и загрузка">
+      <div class="file-actions" aria-label="Инструменты поля">
+        <button id="setupBackButton" class="button button-ghost" type="button">В меню</button>
         <button id="tutorialButton" class="button button-tutorial" type="button">Обучение</button>
         <button id="saveSettingsButton" class="button button-ghost" type="button">Сохранить настройки</button>
         <button id="loadSettingsButton" class="button button-ghost" type="button">Загрузить настройки</button>
@@ -121,7 +127,6 @@
         <input id="settingsFileInput" class="sr-only" type="file" accept="application/json,.json">
         <input id="worldFileInput" class="sr-only" type="file" accept="application/json,.json">
       </div>
-
       <div class="dimensions">
         <label class="field">
           <span>Ширина</span>
@@ -167,6 +172,22 @@
           <p id="visionSolverNote" class="vision-solver-note" aria-live="polite"></p>
         </div>
         <div id="visionGrid" class="vision-grid" role="grid" aria-label="Редактор поля зрения 7 на 7"></div>
+      </section>
+
+      <section id="scannerSettings" class="vision-settings" aria-labelledby="scannerTitle">
+        <div class="vision-copy">
+          <h2 id="scannerTitle">Маска сканера</h2>
+          <p id="scannerSettingsHelp">Выберите клетки, веса мин в которых суммирует сканер. Ноль зарядов или пустая маска отключают сканер.</p>
+          <div class="scanner-settings-actions">
+            <label class="field scanner-charge-field">
+              <span>Заряды сканера</span>
+              <input id="scannerChargeInput" type="number" min="0" step="1" value="2" inputmode="numeric" aria-describedby="scannerSettingsHelp">
+            </label>
+            <button id="resetScannerButton" class="button button-ghost" type="button">Маска-крест</button>
+            <button id="clearScannerButton" class="button button-ghost" type="button">Очистить маску</button>
+          </div>
+        </div>
+        <div id="scannerGrid" class="vision-grid" role="grid" aria-label="Редактор маски сканера 7 на 7"></div>
       </section>
 
       <div class="mine-config-header">
@@ -228,7 +249,7 @@
           <button id="debugButton" class="button button-debug" type="button" aria-pressed="false">
             <span class="eye-icon" aria-hidden="true">◉</span> Показать мины
           </button>
-          <button id="newGameButton" class="button button-ghost" type="button">Новая игра</button>
+          <button id="newGameButton" class="button button-ghost" type="button">Изменить настройки</button>
         </div>
       </div>
 
@@ -241,7 +262,21 @@
         </details>
       </div>
 
-      <div id="gameMessage" class="game-message" aria-live="polite"></div>
+      <div class="game-feedback">
+        <div id="gameMessage" class="game-message" aria-live="polite"></div>
+        <button id="playAgainButton" class="button button-primary" type="button" hidden>Играть снова</button>
+      </div>
+      <div id="quickPlayHint" class="quick-play-hint" hidden>
+        <strong>+1 + (−1) = 0</strong>
+        <p>Две соседние мины могут дать 0. На этом поле две мины +1 и одна −1. Отметьте каждую флагом её веса.</p>
+      </div>
+      <div id="scannerControls" class="scanner-controls" hidden>
+        <button id="scanButton" class="button button-ghost" type="button" aria-pressed="false" aria-describedby="scannerHelp" disabled>Сканировать</button>
+        <div class="scanner-details">
+          <span class="scanner-counter" aria-live="polite">Осталось зарядов <strong id="scannerCharges">2</strong></span>
+          <p id="scannerHelp"></p>
+        </div>
+      </div>
       <div class="board-scroller">
         <div id="board" class="board" role="grid" aria-label="Игровое поле"></div>
       </div>

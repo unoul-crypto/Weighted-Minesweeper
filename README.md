@@ -14,6 +14,8 @@
 - Отдельная настройка знания решателем точного количества мин каждого веса.
 - Сохранение и загрузка настроек и игровых миров в JSON.
 - Встроенное обучение и режим просмотра всех мин.
+- Быстрый старт на поле 5×5 с минами `+1` и `−1`, повтор партии с теми же настройками в один клик.
+- Два заряда и маска-крест в быстрой игре. В своей игре маска и количество зарядов сканера настраиваются.
 - Русский и английский интерфейс с переключателем в верхней части игры.
 - Одиночная и совместная игра через комнаты с паролями.
 - Общие именные метки игроков, исчезающие через 10 секунд.
@@ -38,12 +40,24 @@ node server.js
 
 Стандартные параметры новой партии находятся в `defaul_setting.json`. Они загружаются при каждом открытии игры и используют тот же формат, что и экспортируемые настройки.
 
+## HTML5-сборка для itch.io
+
+```powershell
+node build-itch.js
+Compress-Archive -LiteralPath (Get-ChildItem dist/itch -File).FullName -DestinationPath dist/Weighted-Minesweeper-itch.zip -Force
+```
+
+Сборка содержит одиночный режим и открывается на английском при первом визите. Для локальной проверки раздайте `dist/itch` статическим HTTP-сервером. В ZIP `index.html` должен лежать в корне архива. Сетевые комнаты доступны при обычном запуске через `server.js`.
+
 ## Управление
 
 - Левая кнопка мыши — открыть клетку.
 - Правая кнопка — поставить выбранный флаг или снять уже установленный.
 - Средняя кнопка в сетевой игре — поставить общую именную метку на 10 секунд.
 - Кнопка «Показать мины» — включить или выключить отладочный просмотр в одиночной игре.
+- «Сканировать», затем открытая клетка — показать сумму весов по маске сканера рядом с обычной подсказкой. Каждый замер расходует один заряд. Тот же замер при повторном нажатии не расходует заряд, а «Играть снова» пополняет заряды.
+
+Маска сканера и количество зарядов задаются до начала своей игры. По умолчанию доступны два заряда. Ноль зарядов или пустая маска отключают сканер. Встроенный решатель проверяет поле по обычным подсказкам. Сохранение мира включает сделанные замеры и оставшиеся заряды.
 
 ## Сетевая игра
 
@@ -89,6 +103,8 @@ Weighted Minesweeper is a variant where every mine has its own weight. A reveale
 
 The game includes custom mine and flag types, a 7×7 field-of-view editor, no-guess generation with a built-in solver, JSON saves, a tutorial, debug mine visibility, and password-protected multiplayer rooms. Players in a room share one board and can place named ten-second markers with the middle mouse button.
 
+In single player, select **Scan**, then an open cell, to see an extra sum. Quick Play gives you two charges and a cross-shaped mask. In Custom Game, set the charge limit and mask before starting. Zero charges or an empty mask disables the scanner. The solver uses the regular clues.
+
 Install Node.js 18 or newer, then run:
 
 ```powershell
@@ -96,3 +112,5 @@ npm.cmd start
 ```
 
 Open <http://127.0.0.1:3000>. Use the RU/EN switch at the top of the game to change the interface language. See the Russian sections above for Tailscale and public-network setup details.
+
+Run `node build-itch.js` to generate the static single-player edition in `dist/itch`. Zip the files inside that directory with `index.html` at the archive root to prepare an itch.io upload.

@@ -5,13 +5,23 @@ const DEFAULT_VISION_OFFSETS = [
   [0, -1],             [0, 1],
   [1, -1],  [1, 0],   [1, 1]
 ];
+const CROSS_SCAN_OFFSETS = [[-1, 0], [0, -1], [0, 1], [1, 0]];
+const DEFAULT_SCANNER_CHARGES = 2;
+const SINGLE_PLAYER_BUILD = document.documentElement.hasAttribute("data-single-player");
+const QUICK_PLAY_MINE_TYPES = [
+  { id: "quick-positive", weight: { numerator: 1n, denominator: 1n }, count: 2, name: "+1", color: "#c8f44c" },
+  { id: "quick-negative", weight: { numerator: -1n, denominator: 1n }, count: 1, name: "−1", color: "#ff646f" }
+];
 
 const elements = {
   modePanel: document.querySelector("#modePanel"),
   networkPanel: document.querySelector("#networkPanel"),
   setupPanel: document.querySelector("#setupPanel"),
   gamePanel: document.querySelector("#gamePanel"),
+  quickPlayButton: document.querySelector("#quickPlayButton"),
   singlePlayerButton: document.querySelector("#singlePlayerButton"),
+  menuTutorialButton: document.querySelector("#menuTutorialButton"),
+  setupBackButton: document.querySelector("#setupBackButton"),
   networkPlayerButton: document.querySelector("#networkPlayerButton"),
   networkBackButton: document.querySelector("#networkBackButton"),
   networkForms: document.querySelector("#networkForms"),
@@ -48,6 +58,11 @@ const elements = {
   visionGrid: document.querySelector("#visionGrid"),
   resetVisionButton: document.querySelector("#resetVisionButton"),
   visionSolverNote: document.querySelector("#visionSolverNote"),
+  scannerSettings: document.querySelector("#scannerSettings"),
+  scannerGrid: document.querySelector("#scannerGrid"),
+  scannerChargeInput: document.querySelector("#scannerChargeInput"),
+  resetScannerButton: document.querySelector("#resetScannerButton"),
+  clearScannerButton: document.querySelector("#clearScannerButton"),
   tutorialButton: document.querySelector("#tutorialButton"),
   tutorialOverlay: document.querySelector("#tutorialOverlay"),
   tutorialSpotlight: document.querySelector("#tutorialSpotlight"),
@@ -71,6 +86,12 @@ const elements = {
   addFlagTypeButton: document.querySelector("#addFlagTypeButton"),
   startButton: document.querySelector("#startButton"),
   newGameButton: document.querySelector("#newGameButton"),
+  playAgainButton: document.querySelector("#playAgainButton"),
+  quickPlayHint: document.querySelector("#quickPlayHint"),
+  scannerControls: document.querySelector("#scannerControls"),
+  scanButton: document.querySelector("#scanButton"),
+  scannerCharges: document.querySelector("#scannerCharges"),
+  scannerHelp: document.querySelector("#scannerHelp"),
   debugButton: document.querySelector("#debugButton"),
   saveWorldButton: document.querySelector("#saveWorldButton"),
   setupError: document.querySelector("#setupError"),
@@ -95,11 +116,15 @@ const state = {
   logicAttempts: 60,
   solverKnowsCounts: true,
   visionOffsets: DEFAULT_VISION_OFFSETS.map(offset => [...offset]),
+  scannerOffsets: [],
+  scannerChargeLimit: DEFAULT_SCANNER_CHARGES,
+  scannedCells: new Set(),
   visibleCellCache: [],
   totalMines: 0,
   cells: [],
   started: false,
   ended: false,
+  quickPlay: false,
   debug: false,
   flags: 0,
   revealed: 0,
@@ -109,12 +134,12 @@ const state = {
 
 let mineTypeSequence = 0;
 let flagTypeSequence = 0;
-const TUTORIAL_STORAGE_KEY = "weighted-minesweeper-tutorial-seen-v1";
 let tutorialIndex = 0;
 let tutorialTarget = null;
 let tutorialReturnFocus = null;
 let tutorialHasWorld = false;
 let hostSettingsSyncTimer = null;
+let scannerArmed = false;
 
 const networkSession = {
   mode: null,
@@ -204,29 +229,37 @@ function offsetKey(rowOffset, columnOffset) {
   return `${rowOffset},${columnOffset}`;
 }
 
-function getVisionOffsetsFromEditor() {
-  return [...elements.visionGrid.querySelectorAll(".vision-cell.selected")]
+function getMaskOffsets(grid) {
+  return [...grid.querySelectorAll(".vision-cell.selected")]
     .map(button => [Number(button.dataset.rowOffset), Number(button.dataset.columnOffset)]);
 }
 
-function isDefaultVision(offsets = getVisionOffsetsFromEditor()) {
+function isDefaultVision(offsets = getMaskOffsets(elements.visionGrid)) {
   const current = new Set(offsets.map(offset => offsetKey(offset[0], offset[1])));
   const defaults = new Set(DEFAULT_VISION_OFFSETS.map(offset => offsetKey(offset[0], offset[1])));
   return current.size === defaults.size && [...current].every(key => defaults.has(key));
 }
 
 function setVisionOffsets(offsets) {
-  const selected = new Set(offsets.map(offset => offsetKey(offset[0], offset[1])));
-  elements.visionGrid.querySelectorAll(".vision-cell:not(.center)").forEach(button => {
-    const active = selected.has(offsetKey(Number(button.dataset.rowOffset), Number(button.dataset.columnOffset)));
-    button.classList.toggle("selected", active);
-    button.setAttribute("aria-pressed", String(active));
-  });
+  setMaskOffsets(elements.visionGrid, offsets);
+  updateVisionSettings();
+}
+
+function updateVisionSettings() {
   syncVisionSolverState();
   scheduleHostSettingsSync();
 }
 
-function createVisionEditor() {
+function setMaskOffsets(grid, offsets) {
+  const selected = new Set(offsets.map(offset => offsetKey(offset[0], offset[1])));
+  grid.querySelectorAll(".vision-cell:not(.center)").forEach(button => {
+    const active = selected.has(offsetKey(Number(button.dataset.rowOffset), Number(button.dataset.columnOffset)));
+    button.classList.toggle("selected", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function createMaskEditor(grid, defaultOffsets, onChange) {
   const fragment = document.createDocumentFragment();
   for (let rowOffset = -3; rowOffset <= 3; rowOffset += 1) {
     for (let columnOffset = -3; columnOffset <= 3; columnOffset += 1) {
@@ -246,15 +279,15 @@ function createVisionEditor() {
         button.addEventListener("click", () => {
           const active = button.classList.toggle("selected");
           button.setAttribute("aria-pressed", String(active));
-          syncVisionSolverState();
-          scheduleHostSettingsSync();
+          onChange?.();
         });
       }
       fragment.append(button);
     }
   }
-  elements.visionGrid.append(fragment);
-  setVisionOffsets(DEFAULT_VISION_OFFSETS);
+  grid.append(fragment);
+  setMaskOffsets(grid, defaultOffsets);
+  onChange?.();
 }
 
 function syncVisionSolverState() {
@@ -347,6 +380,10 @@ function showSetupError(message) {
   elements.setupError.textContent = message;
 }
 
+function isValidScannerChargeLimit(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
 function validateSettings() {
   const rows = readInteger(elements.rowsInput);
   const columns = readInteger(elements.columnsInput);
@@ -357,7 +394,12 @@ function validateSettings() {
   if (elements.logicModeInput.checked && (logicAttempts < 1 || logicAttempts > 1000)) {
     return { error: "Количество попыток логической генерации: от 1 до 1000." };
   }
-  const visionOffsets = getVisionOffsetsFromEditor();
+  const visionOffsets = getMaskOffsets(elements.visionGrid);
+  const scannerOffsets = networkSession.mode === "network" ? [] : getMaskOffsets(elements.scannerGrid);
+  const scannerChargeLimit = networkSession.mode === "network" ? DEFAULT_SCANNER_CHARGES : elements.scannerChargeInput.valueAsNumber;
+  if (!isValidScannerChargeLimit(scannerChargeLimit)) {
+    return { error: "Укажите целое неотрицательное число зарядов сканера." };
+  }
 
   const definitions = [];
   const rowsElements = [...elements.mineTypes.querySelectorAll(".mine-row")];
@@ -384,7 +426,7 @@ function validateSettings() {
     flagDefinitions.push({ id: flagCards[index].dataset.flagTypeId, name, color, mineTypeIds });
   }
   if (flagDefinitions.length === 0) return { error: "Добавьте хотя бы один тип флага." };
-  return { rows, columns, definitions, flagDefinitions, totalMines, logicMode: elements.logicModeInput.checked, logicAttempts, solverKnowsCounts: elements.solverCountsInput.checked, visionOffsets };
+  return { rows, columns, mineDefinitions: definitions, flagDefinitions, totalMines, logicMode: elements.logicModeInput.checked, logicAttempts, solverKnowsCounts: elements.solverCountsInput.checked, visionOffsets, scannerOffsets, scannerChargeLimit };
 }
 
 function beginGame() {
@@ -393,31 +435,58 @@ function beginGame() {
     showSetupError(settings.error);
     return;
   }
+  startBoard(settings);
+}
 
+function startQuickPlay() {
+  networkSession.mode = "single";
+  restoreLocalControls();
+  const mineDefinitions = QUICK_PLAY_MINE_TYPES.map(({ id, weight, count }) => ({ id, weight, count }));
+  const flagDefinitions = QUICK_PLAY_MINE_TYPES.map(({ id, name, color }) => ({ id: `${id}-flag`, name, color, mineTypeIds: [id] }));
+  startBoard({
+    rows: 5,
+    columns: 5,
+    mineDefinitions,
+    flagDefinitions,
+    totalMines: mineDefinitions.reduce((total, mine) => total + mine.count, 0),
+    logicMode: true,
+    logicAttempts: 60,
+    solverKnowsCounts: true,
+    visionOffsets: DEFAULT_VISION_OFFSETS,
+    scannerOffsets: CROSS_SCAN_OFFSETS,
+    scannerChargeLimit: DEFAULT_SCANNER_CHARGES
+  }, { quickPlay: true });
+}
+
+function startBoard(settings, { quickPlay = false } = {}) {
   stopTimer();
   Object.assign(state, {
     rows: settings.rows,
     columns: settings.columns,
-    mineDefinitions: settings.definitions,
+    mineDefinitions: settings.mineDefinitions,
     flagDefinitions: settings.flagDefinitions,
     selectedFlagId: settings.flagDefinitions[0].id,
     logicMode: settings.logicMode,
     logicAttempts: settings.logicAttempts,
     solverKnowsCounts: settings.solverKnowsCounts,
     visionOffsets: settings.visionOffsets.map(offset => [...offset]),
+    scannerOffsets: settings.scannerOffsets.map(offset => [...offset]),
+    scannerChargeLimit: settings.scannerChargeLimit,
     visibleCellCache: [],
     totalMines: settings.totalMines,
     cells: [],
     started: false,
     ended: false,
+    quickPlay,
     debug: false,
     flags: 0,
     revealed: 0,
     seconds: 0
   });
 
-  elements.setupPanel.classList.add("is-hidden");
-  elements.gamePanel.classList.remove("is-hidden");
+  setVisibleMainPanel(elements.gamePanel);
+  elements.playAgainButton.hidden = true;
+  elements.quickPlayHint.hidden = !quickPlay;
   elements.debugButton.setAttribute("aria-pressed", "false");
   elements.debugButton.innerHTML = '<span class="eye-icon" aria-hidden="true">◉</span> Показать мины';
   elements.gameTitle.textContent = `${state.columns} × ${state.rows}`;
@@ -426,10 +495,13 @@ function beginGame() {
   createEmptyBoard();
   renderFlagLegend();
   updateStats();
+  state.cells[0].element.focus({ preventScroll: true });
   elements.gamePanel.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function createEmptyBoard() {
+  state.scannedCells.clear();
+  scannerArmed = false;
   elements.board.replaceChildren();
   elements.board.style.gridTemplateColumns = `repeat(${state.columns}, var(--cell-size))`;
   const fragment = document.createDocumentFragment();
@@ -443,7 +515,10 @@ function createEmptyBoard() {
     button.dataset.index = index;
     button.setAttribute("role", "gridcell");
     button.setAttribute("aria-label", `Строка ${row + 1}, столбец ${column + 1}: закрыто`);
-    button.addEventListener("click", () => openCell(index));
+    button.addEventListener("click", () => {
+      if (scannerArmed) scanCell(index);
+      else openCell(index);
+    });
     button.addEventListener("contextmenu", event => {
       event.preventDefault();
       toggleFlag(index);
@@ -461,6 +536,7 @@ function createEmptyBoard() {
   }
   elements.board.append(fragment);
   buildVisibleCellCache();
+  updateScannerControls();
 }
 
 function placeMines(safeIndex) {
@@ -519,11 +595,12 @@ function applyMineLayout(layout) {
     if (cell.mine) return;
     const neighboringMines = getVisibleCells(cell.index).filter(neighbor => neighbor.mine);
     cell.visibleMines = neighboringMines.length;
-    cell.sum = neighboringMines.reduce(
-      (sum, neighbor) => addRationals(sum, neighbor.weight),
-      normalizeRational(0n, 1n)
-    );
+    cell.sum = sumMineWeights(neighboringMines);
   });
+}
+
+function sumMineWeights(mines) {
+  return mines.reduce((sum, mine) => addRationals(sum, mine.weight), normalizeRational(0n, 1n));
 }
 
 function isLogicallySolvable(firstIndex) {
@@ -951,14 +1028,18 @@ function shuffle(array) {
   return array;
 }
 
-function buildVisibleCellCache() {
-  state.visibleCellCache = state.cells.map(cell => state.visionOffsets.flatMap(([rowOffset, columnOffset]) => {
+function getCellsAtOffsets(cell, offsets) {
+  return offsets.flatMap(([rowOffset, columnOffset]) => {
     const row = cell.row + rowOffset;
     const column = cell.column + columnOffset;
     return row >= 0 && row < state.rows && column >= 0 && column < state.columns
       ? [state.cells[row * state.columns + column]]
       : [];
-  }));
+  });
+}
+
+function buildVisibleCellCache() {
+  state.visibleCellCache = state.cells.map(cell => getCellsAtOffsets(cell, state.visionOffsets));
 }
 
 function getVisibleCells(index) {
@@ -989,6 +1070,49 @@ function openCell(index) {
   }
   revealSafeArea(index);
   checkWin();
+  if (!state.ended) updateScannerControls();
+}
+
+function scannerChargesLeft() {
+  return state.scannerChargeLimit - state.scannedCells.size;
+}
+
+function scanCell(index) {
+  const cell = state.cells[index];
+  if (!state.scannerOffsets.length || !state.started || state.ended || !scannerChargesLeft()) return;
+  if (!cell?.revealed || cell.mine || state.scannedCells.has(index)) return;
+  state.scannedCells.add(index);
+  scannerArmed = false;
+  renderScannerResult(cell);
+  updateScannerControls();
+}
+
+function renderScannerResult(cell) {
+  const mines = getCellsAtOffsets(cell, state.scannerOffsets).filter(neighbor => neighbor.mine);
+  const value = formatNumber(sumMineWeights(mines));
+  const description = `Замер сканера: ${value}`;
+  const reading = document.createElement("span");
+  reading.className = "scanner-reading";
+  reading.textContent = `◎ ${value}`;
+  reading.title = description;
+  reading.setAttribute("aria-hidden", "true");
+  cell.element.classList.add("has-scan");
+  cell.element.setAttribute("aria-description", description);
+  cell.element.append(reading);
+}
+
+function updateScannerControls() {
+  const enabled = state.scannerOffsets.length > 0 && state.scannerChargeLimit > 0;
+  elements.scannerControls.hidden = !enabled;
+  elements.board.classList.toggle("scan-armed", scannerArmed);
+  if (!enabled) return;
+  const charges = scannerChargesLeft();
+  elements.scanButton.disabled = state.ended || !charges || state.revealed === state.scannedCells.size;
+  elements.scanButton.setAttribute("aria-pressed", String(scannerArmed));
+  elements.scannerCharges.textContent = String(charges);
+  elements.scannerHelp.textContent = scannerArmed
+    ? "Выберите открытую клетку без замера или нажмите кнопку сканера ещё раз для отмены."
+    : (state.quickPlay ? "Сканер суммирует веса четырёх соседей по кресту." : "Сканер суммирует веса по выбранной маске.");
 }
 
 function revealSafeArea(startIndex) {
@@ -1131,6 +1255,9 @@ function checkWin() {
 function finishGame(won) {
   state.ended = true;
   stopTimer();
+  scannerArmed = false;
+  updateScannerControls();
+  elements.playAgainButton.hidden = false;
   elements.gameMessage.className = `game-message visible ${won ? "win" : "loss"}`;
   elements.gameMessage.textContent = won
     ? `Поле обезврежено за ${formatTime(state.seconds)}. Отличная работа!`
@@ -1144,6 +1271,7 @@ function finishGame(won) {
     cell.element.textContent = formatNumber(cell.weight);
     cell.element.setAttribute("aria-label", `Мина весом ${formatNumber(cell.weight)}`);
   });
+  elements.playAgainButton.focus();
 }
 
 function toggleDebug() {
@@ -1198,14 +1326,20 @@ function stopTimer() {
 
 function returnToSetup() {
   stopTimer();
-  elements.gamePanel.classList.add("is-hidden");
-  elements.setupPanel.classList.remove("is-hidden");
+  scannerArmed = false;
+  elements.playAgainButton.hidden = true;
+  elements.quickPlayHint.hidden = true;
+  setVisibleMainPanel(elements.setupPanel);
   elements.setupPanel.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function settingsPayloadFromForm() {
   const settings = validateSettings();
   if (settings.error) throw new Error(settings.error);
+  return serializeSettings(settings);
+}
+
+function serializeSettings(settings) {
   return {
     rows: settings.rows,
     columns: settings.columns,
@@ -1213,21 +1347,10 @@ function settingsPayloadFromForm() {
     logicAttempts: settings.logicAttempts,
     solverKnowsCounts: settings.solverKnowsCounts,
     visionOffsets: settings.visionOffsets.map(offset => [...offset]),
-    mines: settings.definitions.map(type => ({ id: type.id, weight: formatNumber(type.weight), count: type.count })),
+    ...(settings.scannerOffsets.length ? { scannerOffsets: settings.scannerOffsets.map(offset => [...offset]) } : {}),
+    ...(settings.scannerChargeLimit !== DEFAULT_SCANNER_CHARGES ? { scannerChargeLimit: settings.scannerChargeLimit } : {}),
+    mines: settings.mineDefinitions.map(type => ({ id: type.id, weight: formatNumber(type.weight), count: type.count })),
     flags: settings.flagDefinitions.map(flag => ({ ...flag, mineTypeIds: [...flag.mineTypeIds] }))
-  };
-}
-
-function settingsPayloadFromState() {
-  return {
-    rows: state.rows,
-    columns: state.columns,
-    logicMode: state.logicMode,
-    logicAttempts: state.logicAttempts,
-    solverKnowsCounts: state.solverKnowsCounts,
-    visionOffsets: state.visionOffsets.map(offset => [...offset]),
-    mines: state.mineDefinitions.map(type => ({ id: type.id, weight: formatNumber(type.weight), count: type.count })),
-    flags: state.flagDefinitions.map(flag => ({ ...flag, mineTypeIds: [...flag.mineTypeIds] }))
   };
 }
 
@@ -1257,12 +1380,13 @@ function saveWorld() {
   const payload = {
     kind: "weighted-minesweeper-world",
     version: 1,
-    settings: settingsPayloadFromState(),
+    settings: serializeSettings(state),
     game: {
       started: state.started,
       ended: state.ended,
       seconds: state.seconds,
       selectedFlagId: state.selectedFlagId,
+      scannedCells: [...state.scannedCells],
       cells: state.cells.map(cell => ({
         mine: cell.mine,
         mineTypeId: cell.mineTypeId,
@@ -1288,21 +1412,34 @@ function assertLoadedSettings(settings) {
   if (!Array.isArray(settings.flags) || settings.flags.length === 0) throw new Error("В файле отсутствуют типы флагов.");
 }
 
+function readLoadedMask(offsets, errorMessage) {
+  if (!Array.isArray(offsets)) throw new Error(errorMessage);
+  const validOffsets = offsets
+    .filter(offset => Array.isArray(offset) && offset.length === 2)
+    .map(offset => [Number(offset[0]), Number(offset[1])])
+    .filter(([row, column]) => Number.isInteger(row) && Number.isInteger(column) && Math.abs(row) <= 3 && Math.abs(column) <= 3 && (row !== 0 || column !== 0));
+  const uniqueOffsets = new Set(validOffsets.map(([row, column]) => offsetKey(row, column)));
+  if (validOffsets.length !== offsets.length || uniqueOffsets.size !== validOffsets.length) throw new Error(errorMessage);
+  return validOffsets;
+}
+
 function applyLoadedSettings(settings) {
   assertLoadedSettings(settings);
+  const loadedVision = Array.isArray(settings.visionOffsets) ? settings.visionOffsets : DEFAULT_VISION_OFFSETS;
+  const visionOffsets = readLoadedMask(loadedVision, "В файле повреждено поле зрения клеток.");
+  if (networkSession.mode !== "network") {
+    const scannerOffsets = readLoadedMask(settings.scannerOffsets ?? [], "В файле повреждена маска сканера.");
+    const scannerChargeLimit = settings.scannerChargeLimit ?? DEFAULT_SCANNER_CHARGES;
+    if (!isValidScannerChargeLimit(scannerChargeLimit)) throw new Error("Укажите целое неотрицательное число зарядов сканера.");
+    setMaskOffsets(elements.scannerGrid, scannerOffsets);
+    elements.scannerChargeInput.value = scannerChargeLimit;
+  }
   elements.rowsInput.value = settings.rows;
   elements.columnsInput.value = settings.columns;
   elements.logicModeInput.checked = Boolean(settings.logicMode);
   elements.logicAttemptsInput.value = settings.logicAttempts ?? 60;
   elements.solverCountsInput.checked = settings.solverKnowsCounts !== false;
-  const loadedVision = Array.isArray(settings.visionOffsets) ? settings.visionOffsets : DEFAULT_VISION_OFFSETS;
-  const validVision = loadedVision
-    .filter(offset => Array.isArray(offset) && offset.length === 2)
-    .map(offset => [Number(offset[0]), Number(offset[1])])
-    .filter(offset => Number.isInteger(offset[0]) && Number.isInteger(offset[1]) && Math.abs(offset[0]) <= 3 && Math.abs(offset[1]) <= 3 && (offset[0] !== 0 || offset[1] !== 0));
-  const uniqueVision = new Set(validVision.map(offset => offsetKey(offset[0], offset[1])));
-  if (validVision.length !== loadedVision.length || uniqueVision.size !== validVision.length) throw new Error("В файле повреждено поле зрения клеток.");
-  setVisionOffsets(validVision);
+  setVisionOffsets(visionOffsets);
   elements.mineTypes.replaceChildren();
   elements.flagTypes.replaceChildren();
   const mineIdMap = new Map();
@@ -1348,6 +1485,12 @@ async function loadWorldFile(file) {
   beginGame();
   const saved = payload.game;
   if (!Array.isArray(saved.cells) || saved.cells.length !== state.cells.length) throw new Error("Размер сохранённого мира не совпадает с настройками.");
+  const scannedCells = saved.scannedCells ?? [];
+  if (!Array.isArray(scannedCells) || scannedCells.length > state.scannerChargeLimit || new Set(scannedCells).size !== scannedCells.length
+    || (scannedCells.length > 0 && (!saved.started || !state.scannerOffsets.length))
+    || scannedCells.some(index => !Number.isInteger(index) || !saved.cells[index]?.revealed || saved.cells[index].mine)) {
+    throw new Error("В файле повреждены замеры сканера.");
+  }
   if (saved.started) {
     const layout = saved.cells.flatMap((cell, index) => cell.mine ? [{
       index,
@@ -1360,6 +1503,7 @@ async function loadWorldFile(file) {
   }
   state.seconds = Number.isInteger(saved.seconds) && saved.seconds >= 0 ? saved.seconds : 0;
   state.ended = Boolean(saved.ended);
+  elements.playAgainButton.hidden = !state.ended;
   state.revealed = 0;
   state.flags = 0;
   state.selectedFlagId = maps.flagIdMap.get(String(saved.selectedFlagId)) || state.flagDefinitions[0].id;
@@ -1377,6 +1521,11 @@ async function loadWorldFile(file) {
       renderCellFlag(cell);
     }
   });
+  scannedCells.forEach(index => {
+    state.scannedCells.add(index);
+    renderScannerResult(state.cells[index]);
+  });
+  updateScannerControls();
   renderFlagLegend();
   updateStats();
   stopTimer();
@@ -1402,9 +1551,10 @@ function setNetworkSettingsReadOnly(readOnly) {
     control.disabled = readOnly;
   });
   elements.leaveHostRoomButton.disabled = false;
+  elements.setupBackButton.classList.toggle("is-hidden", networkSession.mode === "network");
+  elements.scannerSettings.classList.toggle("is-hidden", networkSession.mode === "network");
   if (!readOnly) {
-    const centerCell = elements.visionGrid.querySelector(".vision-cell.center");
-    if (centerCell) centerCell.disabled = true;
+    elements.setupPanel.querySelectorAll(".vision-cell.center").forEach(cell => { cell.disabled = true; });
     syncLogicAttemptsState();
   }
 }
@@ -1412,7 +1562,7 @@ function setNetworkSettingsReadOnly(readOnly) {
 function restoreLocalControls() {
   setNetworkSettingsReadOnly(false);
   elements.startButton.textContent = "Создать поле →";
-  elements.newGameButton.textContent = "Новая игра";
+  elements.newGameButton.textContent = "Изменить настройки";
   elements.debugButton.disabled = false;
   elements.saveWorldButton.disabled = false;
   elements.loadWorldButton.disabled = false;
@@ -1424,8 +1574,8 @@ function restoreLocalControls() {
 
 function showModeSelection() {
   stopTimer();
-  restoreLocalControls();
   networkSession.mode = null;
+  restoreLocalControls();
   setVisibleMainPanel(elements.modePanel);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -1433,11 +1583,7 @@ function showModeSelection() {
 function startSinglePlayerMode() {
   networkSession.mode = "single";
   restoreLocalControls();
-  setVisibleMainPanel(elements.setupPanel);
-  elements.setupPanel.scrollIntoView({ behavior: "smooth", block: "start" });
-  window.requestAnimationFrame(() => {
-    if (!tutorialWasSeen()) startTutorial();
-  });
+  returnToSetup();
 }
 
 function showNetworkMenu() {
@@ -1698,11 +1844,14 @@ function initializeNetworkBoard(settings, game) {
     logicAttempts: settings.logicAttempts,
     solverKnowsCounts: settings.solverKnowsCounts,
     visionOffsets: settings.visionOffsets.map(offset => [...offset]),
+    scannerOffsets: [],
+    scannerChargeLimit: DEFAULT_SCANNER_CHARGES,
     visibleCellCache: [],
     totalMines: game.totalMines,
     cells: [],
     started: true,
     ended: game.ended,
+    quickPlay: false,
     debug: false,
     flags: 0,
     revealed: 0,
@@ -1854,7 +2003,7 @@ async function generateNetworkLayout(safeIndex) {
   placeMines(safeIndex);
   const generationMessage = elements.gameMessage.textContent || "Совместное поле создано.";
   const layout = state.cells.filter(cell => cell.mine).map(cell => ({ index: cell.index, typeId: cell.mineTypeId }));
-  const settingsPayload = settingsPayloadFromState();
+  const settingsPayload = serializeSettings(state);
   stopTimer();
   elements.gameMessage.className = "game-message visible info";
   elements.gameMessage.textContent = "Передаём подготовленное поле серверу…";
@@ -1953,22 +2102,6 @@ const tutorialSteps = [
   }
 ];
 
-function tutorialWasSeen() {
-  try {
-    return window.localStorage.getItem(TUTORIAL_STORAGE_KEY) === "yes";
-  } catch {
-    return false;
-  }
-}
-
-function markTutorialSeen() {
-  try {
-    window.localStorage.setItem(TUTORIAL_STORAGE_KEY, "yes");
-  } catch {
-    // Обучение остаётся доступным, даже если браузер запретил локальное хранилище.
-  }
-}
-
 function prepareTutorialWorld() {
   stopTimer();
   const plus = { id: "tutorial-plus", weight: normalizeRational(1n, 1n), count: 2 };
@@ -1990,11 +2123,14 @@ function prepareTutorialWorld() {
     logicAttempts: 1,
     solverKnowsCounts: true,
     visionOffsets: DEFAULT_VISION_OFFSETS.map(offset => [...offset]),
+    scannerOffsets: [],
+    scannerChargeLimit: DEFAULT_SCANNER_CHARGES,
     visibleCellCache: [],
     totalMines: 5,
     cells: [],
     started: true,
     ended: false,
+    quickPlay: false,
     debug: true,
     flags: 0,
     revealed: 0,
@@ -2084,7 +2220,6 @@ function finishTutorial() {
   elements.tutorialOverlay.classList.remove("has-target");
   elements.tutorialSpotlight.classList.add("is-hidden");
   tutorialTarget = null;
-  markTutorialSeen();
 
   if (tutorialHasWorld) {
     state.debug = false;
@@ -2135,15 +2270,18 @@ async function loadDefaultSettingsFile() {
 }
 
 async function initializeApplication() {
-  createVisionEditor();
+  createMaskEditor(elements.visionGrid, DEFAULT_VISION_OFFSETS, updateVisionSettings);
+  createMaskEditor(elements.scannerGrid, CROSS_SCAN_OFFSETS);
   addMineType("1", 10);
   addMineType("-0,5", 4);
   addFlagType("Универсальный", "#c8f44c");
   addFlagType("Опасная мина", "#ff646f");
   syncLogicAttemptsState();
   await loadDefaultSettingsFile();
+  elements.quickPlayButton.disabled = false;
   elements.singlePlayerButton.disabled = false;
-  elements.networkPlayerButton.disabled = false;
+  elements.menuTutorialButton.disabled = false;
+  elements.networkPlayerButton.disabled = SINGLE_PLAYER_BUILD;
 }
 
 elements.addMineTypeButton.addEventListener("click", () => {
@@ -2161,7 +2299,15 @@ elements.startButton.addEventListener("click", () => {
 elements.newGameButton.addEventListener("click", () => {
   if (networkSession.mode === "network" && networkSession.isHost) resetNetworkGame();
   else if (networkSession.mode === "network") void leaveNetworkRoom();
-  else returnToSetup();
+  else {
+    if (state.quickPlay) applyLoadedSettings(serializeSettings(state));
+    returnToSetup();
+  }
+});
+elements.playAgainButton.addEventListener("click", () => startBoard(state, { quickPlay: state.quickPlay }));
+elements.scanButton.addEventListener("click", () => {
+  scannerArmed = !scannerArmed;
+  updateScannerControls();
 });
 elements.debugButton.addEventListener("click", toggleDebug);
 elements.saveSettingsButton.addEventListener("click", saveSettings);
@@ -2190,8 +2336,17 @@ elements.logicModeInput.addEventListener("change", () => {
   scheduleHostSettingsSync();
 });
 elements.resetVisionButton.addEventListener("click", () => setVisionOffsets(DEFAULT_VISION_OFFSETS));
+elements.resetScannerButton.addEventListener("click", () => setMaskOffsets(elements.scannerGrid, CROSS_SCAN_OFFSETS));
+elements.clearScannerButton.addEventListener("click", () => setMaskOffsets(elements.scannerGrid, []));
+elements.scannerChargeInput.addEventListener("input", updateSummary);
+elements.quickPlayButton.addEventListener("click", startQuickPlay);
 elements.singlePlayerButton.addEventListener("click", startSinglePlayerMode);
-elements.networkPlayerButton.addEventListener("click", showNetworkMenu);
+elements.menuTutorialButton.addEventListener("click", () => {
+  startSinglePlayerMode();
+  startTutorial();
+});
+elements.setupBackButton.addEventListener("click", showModeSelection);
+if (!SINGLE_PLAYER_BUILD) elements.networkPlayerButton.addEventListener("click", showNetworkMenu);
 elements.networkBackButton.addEventListener("click", () => {
   if (networkSession.clientId) void leaveNetworkRoom();
   else showModeSelection();
@@ -2210,9 +2365,16 @@ elements.tutorialNextButton.addEventListener("click", () => moveTutorial(1));
 window.addEventListener("resize", positionTutorialSpotlight);
 window.addEventListener("scroll", positionTutorialSpotlight, { passive: true });
 document.addEventListener("keydown", event => {
-  if (elements.tutorialOverlay.hidden || event.key !== "Escape") return;
-  event.preventDefault();
-  finishTutorial();
+  if (event.key !== "Escape") return;
+  if (!elements.tutorialOverlay.hidden) {
+    event.preventDefault();
+    finishTutorial();
+  } else if (scannerArmed) {
+    event.preventDefault();
+    scannerArmed = false;
+    updateScannerControls();
+    elements.scanButton.focus();
+  }
 });
 window.addEventListener("beforeunload", () => {
   if (!networkSession.clientId) return;

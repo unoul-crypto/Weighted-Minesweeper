@@ -41,6 +41,8 @@
         1
       ]
     ],
+    "scannerOffsets": [[-1, 0], [0, -1], [0, 1], [1, 0]],
+    "scannerChargeLimit": 2,
     "mines": [
       {
         "id": "mine-3",
