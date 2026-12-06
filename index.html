@@ -28,12 +28,12 @@
 
     <section id="modePanel" class="panel mode-panel" aria-labelledby="modeTitle">
       <p class="step-label">Начало игры</p>
-      <h2 id="modeTitle">Выберите режим</h2>
+      <h2 id="modeTitle" tabindex="-1">Выберите режим</h2>
       <div class="mode-actions">
         <button id="scannerChallengeButton" class="mode-card mode-card-primary" type="button" disabled>
           <span class="mode-icon" aria-hidden="true">◎</span>
           <strong>Испытание со сканером</strong>
-          <small>Авторское поле 5 × 5 и два заряда</small>
+          <small>Три уровня и несколько раскладок</small>
         </button>
         <button id="quickPlayButton" class="mode-card" type="button" disabled>
           <span class="mode-icon" aria-hidden="true">▶</span>
@@ -54,13 +54,21 @@
       <button id="menuTutorialButton" class="button button-tutorial mode-tutorial" type="button" disabled>Обучение</button>
     </section>
 
+    <section id="scannerLevelsPanel" class="panel mode-panel is-hidden" aria-labelledby="scannerLevelsTitle">
+      <div class="section-heading">
+        <h2 id="scannerLevelsTitle" tabindex="-1">Испытание со сканером</h2>
+        <button class="button button-ghost menu-button" type="button" data-main-menu>В меню</button>
+      </div>
+      <div id="scannerLevelActions" class="scanner-level-actions"></div>
+    </section>
+
     <section id="networkPanel" class="panel network-panel is-hidden" aria-labelledby="networkTitle">
       <div class="section-heading">
         <div>
           <p class="step-label">Совместная партия</p>
           <h2 id="networkTitle">Сетевая игра</h2>
         </div>
-        <button id="networkBackButton" class="button button-ghost" type="button">Назад</button>
+        <button id="networkBackButton" class="button button-ghost menu-button" type="button" data-main-menu>В меню</button>
       </div>
       <p class="network-intro">Все игроки открывают адрес запущенного <code>server.js</code>, затем один создаёт комнату, а остальные входят по её коду.</p>
       <div id="networkForms" class="network-forms">
@@ -102,7 +110,7 @@
           <h4 id="waitingSettingsTitle">Настройки комнаты</h4>
           <div id="waitingSettingsPreview" class="room-settings-preview">Ожидаем настройки хозяина…</div>
         </section>
-        <button id="leaveWaitingButton" class="button button-ghost" type="button">Выйти из комнаты</button>
+        <button class="button button-ghost" type="button" data-main-menu>Выйти из комнаты</button>
       </div>
       <p id="networkError" class="error-message" role="alert" aria-live="polite"></p>
     </section>
@@ -113,18 +121,19 @@
           <p class="step-label">Шаг 01</p>
           <h2 id="setupTitle">Настройте поле</h2>
         </div>
-        <p class="heading-note">Первый ход всегда безопасен</p>
+        <div class="setup-heading-actions">
+          <button id="setupBackButton" class="button button-ghost menu-button" type="button" data-main-menu>В меню</button>
+          <p class="heading-note">Первый ход всегда безопасен</p>
+        </div>
       </div>
 
       <div id="networkRoomBar" class="network-room-bar is-hidden">
         <div><span>Комната</span><strong id="hostRoomCode">—</strong></div>
         <div id="hostPlayers" class="network-players compact"></div>
         <p id="networkRoomHint">Первый ход любого участника будет безопасным.</p>
-        <button id="leaveHostRoomButton" class="button button-ghost" type="button">Выйти из комнаты</button>
       </div>
 
       <div class="file-actions" aria-label="Инструменты поля">
-        <button id="setupBackButton" class="button button-ghost" type="button">В меню</button>
         <button id="tutorialButton" class="button button-tutorial" type="button">Обучение</button>
         <button id="saveSettingsButton" class="button button-ghost" type="button">Сохранить настройки</button>
         <button id="loadSettingsButton" class="button button-ghost" type="button">Загрузить настройки</button>
@@ -241,7 +250,7 @@
     <section id="gamePanel" class="panel game-panel is-hidden" aria-labelledby="gameTitle">
       <div class="game-toolbar">
         <div>
-          <p class="step-label">Поле</p>
+          <p id="gameBoardLabel" class="step-label">Поле</p>
           <h2 id="gameTitle">Игра началась</h2>
         </div>
         <div class="stats" aria-label="Статистика игры">
@@ -250,11 +259,14 @@
           <div class="stat"><span>Время</span><strong id="timeStat">00:00</strong></div>
         </div>
         <div class="toolbar-actions">
+          <button id="gameMenuButton" class="button button-ghost menu-button" type="button" data-main-menu>В меню</button>
           <button id="saveWorldButton" class="button button-ghost" type="button">Сохранить мир</button>
           <button id="debugButton" class="button button-debug" type="button" aria-pressed="false">
             <span class="eye-icon" aria-hidden="true">◉</span> Показать мины
           </button>
           <button id="challengeRetryButton" class="button button-ghost is-hidden" type="button">Повторить попытку</button>
+          <button id="challengeVariantButton" class="button button-ghost is-hidden" type="button">Другая раскладка</button>
+          <button id="challengeLevelsButton" class="button button-ghost is-hidden" type="button">Уровни</button>
           <button id="newGameButton" class="button button-ghost" type="button">Изменить настройки</button>
         </div>
       </div>
@@ -271,6 +283,7 @@
       <div class="game-feedback">
         <div id="gameMessage" class="game-message" aria-live="polite"></div>
         <button id="playAgainButton" class="button button-primary" type="button" hidden>Играть снова</button>
+        <button id="challengeNextLevelButton" class="button button-primary" type="button" hidden>Следующий уровень</button>
       </div>
       <div id="quickPlayHint" class="quick-play-hint" hidden>
         <strong>+1 + (−1) = 0</strong>
@@ -280,7 +293,10 @@
         </p>
       </div>
       <div id="scannerChallengeHint" class="quick-play-hint" hidden>
-        <p>На поле две мины +1 и одна −1. Обычные подсказки подходят для двух раскладок. Сделайте замер на открытой клетке, чтобы различить их.</p>
+        <p>
+          <span id="scannerChallengeHintText"></span>
+          <span id="scannerChallengeMineCounts" class="quick-play-mine-counts"></span>
+        </p>
       </div>
       <div id="scannerControls" class="scanner-controls" hidden>
         <button id="scanButton" class="button button-ghost" type="button" aria-pressed="false" aria-describedby="scannerHelp" disabled>Сканировать</button>
@@ -322,7 +338,10 @@
     <div class="tutorial-backdrop" aria-hidden="true"></div>
     <div id="tutorialSpotlight" class="tutorial-spotlight is-hidden" aria-hidden="true"></div>
     <section id="tutorialCard" class="tutorial-card" role="dialog" aria-modal="true" aria-labelledby="tutorialTitle" aria-describedby="tutorialText">
-      <p id="tutorialProgress" class="tutorial-progress">Обучение</p>
+      <div class="tutorial-heading">
+        <p id="tutorialProgress" class="tutorial-progress">Обучение</p>
+        <button id="tutorialMenuButton" class="button button-ghost menu-button" type="button" data-main-menu>В меню</button>
+      </div>
       <h2 id="tutorialTitle">Добро пожаловать</h2>
       <p id="tutorialText" class="tutorial-text"></p>
       <div class="tutorial-actions">
@@ -370,6 +389,7 @@
   </template>
 
   <script src="i18n.js"></script>
+  <script src="scanner-challenges.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

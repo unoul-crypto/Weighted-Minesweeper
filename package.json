@@ -5,7 +5,8 @@
   "description": "Весовой сапёр с одиночными и сетевыми комнатами",
   "scripts": {
     "start": "node server.js",
-    "build:itch": "node build-itch.js"
+    "build:itch": "node build-itch.js",
+    "verify:challenges": "node verify-scanner-challenges.js"
   },
   "engines": {
     "node": ">=18"

@@ -11,7 +11,7 @@ if (singlePlayerIndex === index) throw new Error("Could not mark index.html as a
 
 fs.mkdirSync(destination, { recursive: true });
 fs.writeFileSync(path.join(destination, "index.html"), singlePlayerIndex);
-for (const file of ["styles.css", "i18n.js", "app.js", "defaul_setting.json"]) {
+for (const file of ["styles.css", "i18n.js", "scanner-challenges.js", "app.js", "defaul_setting.json"]) {
   fs.copyFileSync(path.join(__dirname, file), path.join(destination, file));
 }
 console.log(`HTML5 build written to ${path.relative(__dirname, destination)}`);

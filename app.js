@@ -14,17 +14,12 @@ const SIGNED_MINE_TYPES = [
   { symbol: "-", id: "quick-negative", weight: { numerator: -1n, denominator: 1n }, name: "−1", color: "#ff646f" }
 ];
 const QUICK_PLAY_SETTINGS = { rows: 7, columns: 7, mineCounts: { "+": 5, "-": 2 } };
-// The signs place mines, o starts open, and . starts closed.
-const SCANNER_CHALLENGE_GRID = [
-  "-.o.+",
-  ".o+o.",
-  ".ooo.",
-  ".....",
-  "....."
-];
-
 const elements = {
   modePanel: document.querySelector("#modePanel"),
+  modeTitle: document.querySelector("#modeTitle"),
+  scannerLevelsPanel: document.querySelector("#scannerLevelsPanel"),
+  scannerLevelsTitle: document.querySelector("#scannerLevelsTitle"),
+  scannerLevelActions: document.querySelector("#scannerLevelActions"),
   networkPanel: document.querySelector("#networkPanel"),
   setupPanel: document.querySelector("#setupPanel"),
   gamePanel: document.querySelector("#gamePanel"),
@@ -32,9 +27,7 @@ const elements = {
   scannerChallengeButton: document.querySelector("#scannerChallengeButton"),
   singlePlayerButton: document.querySelector("#singlePlayerButton"),
   menuTutorialButton: document.querySelector("#menuTutorialButton"),
-  setupBackButton: document.querySelector("#setupBackButton"),
   networkPlayerButton: document.querySelector("#networkPlayerButton"),
-  networkBackButton: document.querySelector("#networkBackButton"),
   networkForms: document.querySelector("#networkForms"),
   networkWaiting: document.querySelector("#networkWaiting"),
   hostNameInput: document.querySelector("#hostNameInput"),
@@ -49,13 +42,11 @@ const elements = {
   waitingText: document.querySelector("#waitingText"),
   waitingPlayers: document.querySelector("#waitingPlayers"),
   waitingSettingsPreview: document.querySelector("#waitingSettingsPreview"),
-  leaveWaitingButton: document.querySelector("#leaveWaitingButton"),
   networkError: document.querySelector("#networkError"),
   networkRoomBar: document.querySelector("#networkRoomBar"),
   networkRoomHint: document.querySelector("#networkRoomHint"),
   hostRoomCode: document.querySelector("#hostRoomCode"),
   hostPlayers: document.querySelector("#hostPlayers"),
-  leaveHostRoomButton: document.querySelector("#leaveHostRoomButton"),
   networkGameBar: document.querySelector("#networkGameBar"),
   gameRoomCode: document.querySelector("#gameRoomCode"),
   gamePlayers: document.querySelector("#gamePlayers"),
@@ -99,9 +90,14 @@ const elements = {
   newGameButton: document.querySelector("#newGameButton"),
   playAgainButton: document.querySelector("#playAgainButton"),
   challengeRetryButton: document.querySelector("#challengeRetryButton"),
+  challengeVariantButton: document.querySelector("#challengeVariantButton"),
+  challengeLevelsButton: document.querySelector("#challengeLevelsButton"),
+  challengeNextLevelButton: document.querySelector("#challengeNextLevelButton"),
   quickPlayHint: document.querySelector("#quickPlayHint"),
   quickPlayMineCounts: document.querySelector("#quickPlayMineCounts"),
   scannerChallengeHint: document.querySelector("#scannerChallengeHint"),
+  scannerChallengeHintText: document.querySelector("#scannerChallengeHintText"),
+  scannerChallengeMineCounts: document.querySelector("#scannerChallengeMineCounts"),
   scannerControls: document.querySelector("#scannerControls"),
   scanButton: document.querySelector("#scanButton"),
   scannerCharges: document.querySelector("#scannerCharges"),
@@ -119,6 +115,7 @@ const elements = {
   flagStat: document.querySelector("#flagStat"),
   timeStat: document.querySelector("#timeStat"),
   gameTitle: document.querySelector("#gameTitle"),
+  gameBoardLabel: document.querySelector("#gameBoardLabel"),
   gameMessage: document.querySelector("#gameMessage")
 };
 
@@ -141,7 +138,7 @@ const state = {
   started: false,
   ended: false,
   quickPlay: false,
-  scannerChallenge: false,
+  scannerChallenge: null,
   debug: false,
   flags: 0,
   revealed: 0,
@@ -160,6 +157,7 @@ let scannerArmed = false;
 
 const networkSession = {
   mode: null,
+  pendingEntry: null,
   clientId: null,
   playerId: null,
   roomCode: null,
@@ -479,14 +477,38 @@ function startQuickPlay() {
   startBoard(createSignedBoardSettings(QUICK_PLAY_SETTINGS), { quickPlay: true });
 }
 
-function startScannerChallenge() {
+function showScannerChallengeLevels() {
+  stopTimer();
+  scannerArmed = false;
+  setVisibleMainPanel(elements.scannerLevelsPanel);
+  elements.scannerLevelsTitle.focus({ preventScroll: true });
+  elements.scannerLevelsPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function createScannerLevelButtons() {
+  SCANNER_CHALLENGES.forEach((level, levelIndex) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "mode-card scanner-level-card";
+    const title = document.createElement("strong");
+    title.textContent = level.name;
+    const description = document.createElement("small");
+    description.textContent = level.description;
+    button.append(title, description);
+    button.addEventListener("click", () => startScannerChallenge(levelIndex));
+    elements.scannerLevelActions.append(button);
+  });
+}
+
+function startScannerChallenge(levelIndex, variantIndex = 0) {
+  const { grid, suggestedCell } = SCANNER_CHALLENGES[levelIndex].variants[variantIndex];
   networkSession.mode = "single";
   restoreLocalControls();
-  const opening = SCANNER_CHALLENGE_GRID.join("");
+  const opening = grid.join("");
   const symbols = [...opening];
   const mineCounts = Object.fromEntries(SIGNED_MINE_TYPES.map(({ symbol }) => [symbol, symbols.filter(cell => cell === symbol).length]));
-  const settings = createSignedBoardSettings({ rows: SCANNER_CHALLENGE_GRID.length, columns: SCANNER_CHALLENGE_GRID[0].length, mineCounts });
-  startBoard({ ...settings, logicMode: false }, { scannerChallenge: true });
+  const settings = createSignedBoardSettings({ rows: grid.length, columns: grid[0].length, mineCounts });
+  startBoard({ ...settings, logicMode: false }, { scannerChallenge: { levelIndex, variantIndex } });
 
   const [positiveMine, negativeMine] = state.mineDefinitions;
   const minesBySymbol = { "+": positiveMine, "-": negativeMine };
@@ -498,12 +520,24 @@ function startScannerChallenge() {
   state.cells.forEach(cell => {
     if (opening[cell.index] === "o") revealSafeCell(cell);
   });
+  if (suggestedCell !== undefined) {
+    const target = state.cells[suggestedCell].element;
+    target.classList.add("scan-suggestion");
+    target.setAttribute("aria-description", "Suggested first scan");
+  }
   updateScannerControls();
-  state.cells[opening.indexOf("o")].element.focus({ preventScroll: true });
+  state.cells[suggestedCell ?? opening.indexOf("o")].element.focus({ preventScroll: true });
   startTimer();
 }
 
-function startBoard(settings, { quickPlay = false, scannerChallenge = false } = {}) {
+function formatSignedMineCounts(definitions) {
+  return SIGNED_MINE_TYPES.map(({ id, name }) => {
+    const { count } = definitions.find(mine => mine.id === id);
+    return `${count} × (${name})`;
+  }).join(" · ");
+}
+
+function startBoard(settings, { quickPlay = false, scannerChallenge = null } = {}) {
   stopTimer();
   Object.assign(state, {
     rows: settings.rows,
@@ -532,17 +566,13 @@ function startBoard(settings, { quickPlay = false, scannerChallenge = false } = 
 
   setVisibleMainPanel(elements.gamePanel);
   elements.playAgainButton.hidden = true;
+  elements.challengeNextLevelButton.hidden = true;
   elements.quickPlayHint.hidden = !quickPlay;
-  if (quickPlay) {
-    elements.quickPlayMineCounts.textContent = SIGNED_MINE_TYPES.map(({ id, name }) => {
-      const { count } = state.mineDefinitions.find(mine => mine.id === id);
-      return `${count} × (${name})`;
-    }).join(" · ");
-  }
+  if (quickPlay) elements.quickPlayMineCounts.textContent = formatSignedMineCounts(state.mineDefinitions);
   setScannerChallengeControls(scannerChallenge);
   elements.debugButton.setAttribute("aria-pressed", "false");
   elements.debugButton.innerHTML = '<span class="eye-icon" aria-hidden="true">◉</span> Показать мины';
-  elements.gameTitle.textContent = scannerChallenge ? "Испытание со сканером" : `${state.columns} × ${state.rows}`;
+  elements.gameTitle.textContent = scannerChallenge ? SCANNER_CHALLENGES[scannerChallenge.levelIndex].name : `${state.columns} × ${state.rows}`;
   elements.gameMessage.className = "game-message";
   elements.gameMessage.textContent = "";
   createEmptyBoard();
@@ -1150,6 +1180,7 @@ function renderScannerResult(cell) {
   reading.textContent = `◎ ${value}`;
   reading.title = description;
   reading.setAttribute("aria-hidden", "true");
+  cell.element.classList.remove("scan-suggestion");
   cell.element.classList.add("has-scan");
   cell.element.setAttribute("aria-description", description);
   cell.element.append(reading);
@@ -1344,7 +1375,10 @@ function finishGame(won) {
   stopTimer();
   scannerArmed = false;
   updateScannerControls();
-  elements.playAgainButton.hidden = state.scannerChallenge;
+  const challenge = state.scannerChallenge;
+  const hasNextLevel = challenge && challenge.levelIndex + 1 < SCANNER_CHALLENGES.length;
+  elements.playAgainButton.hidden = Boolean(challenge);
+  elements.challengeNextLevelButton.hidden = !(won && hasNextLevel);
   elements.gameMessage.className = `game-message visible ${won ? "win" : "loss"}`;
   if (won) {
     elements.gameMessage.textContent = `Поле обезврежено за ${formatTime(state.seconds)}. Отличная работа!`;
@@ -1364,8 +1398,8 @@ function finishGame(won) {
       cell.element.setAttribute("aria-label", `Мина весом ${formatNumber(cell.weight)}`);
     });
   }
-  const retryButton = state.scannerChallenge ? elements.challengeRetryButton : elements.playAgainButton;
-  retryButton.focus();
+  if (won && hasNextLevel) elements.challengeNextLevelButton.focus();
+  else (challenge ? elements.challengeRetryButton : elements.playAgainButton).focus();
 }
 
 function toggleDebug() {
@@ -1634,18 +1668,16 @@ function syncLogicAttemptsState() {
 }
 
 function setVisibleMainPanel(panel) {
-  [elements.modePanel, elements.networkPanel, elements.setupPanel, elements.gamePanel].forEach(item => {
+  [elements.modePanel, elements.scannerLevelsPanel, elements.networkPanel, elements.setupPanel, elements.gamePanel].forEach(item => {
     item.classList.toggle("is-hidden", item !== panel);
   });
 }
 
 function setNetworkSettingsReadOnly(readOnly) {
   elements.setupPanel.classList.toggle("read-only-settings", readOnly);
-  elements.setupPanel.querySelectorAll("input, button").forEach(control => {
+  elements.setupPanel.querySelectorAll("input, button:not([data-main-menu])").forEach(control => {
     control.disabled = readOnly;
   });
-  elements.leaveHostRoomButton.disabled = false;
-  elements.setupBackButton.classList.toggle("is-hidden", networkSession.mode === "network");
   elements.scannerSettings.classList.toggle("is-hidden", networkSession.mode === "network");
   if (!readOnly) {
     elements.setupPanel.querySelectorAll(".vision-cell.center").forEach(cell => { cell.disabled = true; });
@@ -1653,18 +1685,31 @@ function setNetworkSettingsReadOnly(readOnly) {
   }
 }
 
-function setScannerChallengeControls(active) {
+function setScannerChallengeControls(challenge) {
+  const active = Boolean(challenge);
   elements.scannerChallengeHint.hidden = !active;
   elements.challengeRetryButton.classList.toggle("is-hidden", !active);
+  elements.challengeVariantButton.classList.toggle("is-hidden", !active);
+  elements.challengeLevelsButton.classList.toggle("is-hidden", !active);
   elements.saveWorldButton.classList.toggle("is-hidden", active);
   elements.debugButton.classList.toggle("is-hidden", active);
-  elements.newGameButton.textContent = active ? "В меню" : "Изменить настройки";
+  elements.newGameButton.classList.toggle("is-hidden", active);
+  elements.newGameButton.textContent = "Изменить настройки";
+  elements.gameBoardLabel.textContent = "Поле";
+  if (challenge) {
+    const level = SCANNER_CHALLENGES[challenge.levelIndex];
+    elements.gameBoardLabel.textContent = `Variant ${challenge.variantIndex + 1} of ${level.variants.length}`;
+    elements.scannerChallengeHintText.textContent = level.hint;
+    elements.scannerChallengeMineCounts.textContent = formatSignedMineCounts(state.mineDefinitions);
+  }
 }
 
 function restoreLocalControls() {
   setNetworkSettingsReadOnly(false);
   elements.startButton.textContent = "Создать поле →";
-  setScannerChallengeControls(false);
+  setScannerChallengeControls(null);
+  elements.playAgainButton.hidden = true;
+  elements.challengeNextLevelButton.hidden = true;
   elements.debugButton.disabled = false;
   elements.saveWorldButton.disabled = false;
   elements.loadWorldButton.disabled = false;
@@ -1677,10 +1722,16 @@ function restoreLocalControls() {
 function showModeSelection() {
   stopTimer();
   scannerArmed = false;
-  networkSession.mode = null;
+  hideTutorialOverlay();
+  const { clientId } = networkSession;
+  clearNetworkSession();
+  elements.createRoomButton.disabled = false;
+  elements.joinRoomButton.disabled = false;
   restoreLocalControls();
   setVisibleMainPanel(elements.modePanel);
+  elements.modeTitle.focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: "smooth" });
+  if (clientId) releaseNetworkClient(clientId);
 }
 
 function startSinglePlayerMode() {
@@ -1782,6 +1833,7 @@ function connectRoomEvents() {
   const events = new EventSource(`/api/events?clientId=${encodeURIComponent(networkSession.clientId)}`);
   networkSession.events = events;
   events.addEventListener("room", event => {
+    if (networkSession.events !== events) return;
     try { handleNetworkRoomState(JSON.parse(event.data)); }
     catch { elements.networkError.textContent = "Получены повреждённые данные комнаты."; }
   });
@@ -1799,8 +1851,14 @@ async function enterNetworkRoom(path, payload) {
   elements.networkError.textContent = "Подключение…";
   elements.createRoomButton.disabled = true;
   elements.joinRoomButton.disabled = true;
+  const request = networkRequest(path, payload);
+  networkSession.pendingEntry = request;
   try {
-    const result = await networkRequest(path, payload);
+    const result = await request;
+    if (networkSession.pendingEntry !== request) {
+      releaseNetworkClient(result.clientId);
+      return;
+    }
     Object.assign(networkSession, {
       mode: "network",
       clientId: result.clientId,
@@ -1813,10 +1871,13 @@ async function enterNetworkRoom(path, payload) {
     });
     connectRoomEvents();
   } catch (error) {
-    elements.networkError.textContent = error.message;
+    if (networkSession.pendingEntry === request) elements.networkError.textContent = error.message;
   } finally {
-    elements.createRoomButton.disabled = false;
-    elements.joinRoomButton.disabled = false;
+    if (networkSession.pendingEntry === request) {
+      networkSession.pendingEntry = null;
+      elements.createRoomButton.disabled = false;
+      elements.joinRoomButton.disabled = false;
+    }
   }
 }
 
@@ -1850,6 +1911,7 @@ function clearNetworkSession() {
   hostSettingsSyncTimer = null;
   Object.assign(networkSession, {
     mode: null,
+    pendingEntry: null,
     clientId: null,
     playerId: null,
     roomCode: null,
@@ -1862,14 +1924,10 @@ function clearNetworkSession() {
   });
 }
 
-async function leaveNetworkRoom() {
-  const clientId = networkSession.clientId;
-  if (clientId) {
-    try { await networkRequest("/api/action", { clientId, type: "leave" }); }
-    catch { /* Комната могла уже закрыться. */ }
-  }
-  clearNetworkSession();
-  showModeSelection();
+function releaseNetworkClient(clientId) {
+  void networkRequest("/api/action", { clientId, type: "leave" }).catch(() => {
+    // The room may already be closed.
+  });
 }
 
 function handleNetworkRoomState(room) {
@@ -1955,7 +2013,7 @@ function initializeNetworkBoard(settings, game) {
     started: true,
     ended: game.ended,
     quickPlay: false,
-    scannerChallenge: false,
+    scannerChallenge: null,
     debug: false,
     flags: 0,
     revealed: 0,
@@ -1995,10 +2053,7 @@ function renderNetworkStaging(room) {
   state.revealed = 0;
   state.seconds = 0;
   state.cells.forEach(resetNetworkCell);
-  elements.modePanel.classList.add("is-hidden");
-  elements.networkPanel.classList.add("is-hidden");
-  elements.setupPanel.classList.add("is-hidden");
-  elements.gamePanel.classList.remove("is-hidden");
+  setVisibleMainPanel(elements.gamePanel);
   elements.networkGameBar.classList.remove("is-hidden");
   elements.networkRoomBar.classList.add("is-hidden");
   elements.networkMarkerHelp.classList.add("is-hidden");
@@ -2014,7 +2069,8 @@ function renderNetworkStaging(room) {
   }
   elements.debugButton.disabled = true;
   elements.saveWorldButton.disabled = true;
-  elements.newGameButton.textContent = networkSession.isHost ? "Новая игра" : "Выйти из комнаты";
+  elements.newGameButton.textContent = "Новая игра";
+  elements.newGameButton.classList.toggle("is-hidden", !networkSession.isHost);
   updateStats();
 
   if (room.status === "generating" && networkSession.isHost && room.pendingFirstMove) {
@@ -2076,10 +2132,7 @@ function renderNetworkGame(room) {
     cell.element.append(label);
   });
 
-  elements.modePanel.classList.add("is-hidden");
-  elements.networkPanel.classList.add("is-hidden");
-  elements.setupPanel.classList.add("is-hidden");
-  elements.gamePanel.classList.remove("is-hidden");
+  setVisibleMainPanel(elements.gamePanel);
   elements.networkGameBar.classList.remove("is-hidden");
   elements.networkRoomBar.classList.add("is-hidden");
   elements.networkMarkerHelp.classList.remove("is-hidden");
@@ -2090,7 +2143,8 @@ function renderNetworkGame(room) {
   elements.debugButton.setAttribute("aria-pressed", "false");
   elements.debugButton.innerHTML = '<span class="eye-icon" aria-hidden="true">◉</span> Мины скрыты';
   elements.saveWorldButton.disabled = true;
-  elements.newGameButton.textContent = networkSession.isHost ? "Новая игра" : "Выйти из комнаты";
+  elements.newGameButton.textContent = "Новая игра";
+  elements.newGameButton.classList.toggle("is-hidden", !networkSession.isHost);
   updateStats();
   if (!state.ended) startTimer();
 }
@@ -2235,7 +2289,7 @@ function prepareTutorialWorld() {
     started: true,
     ended: false,
     quickPlay: false,
-    scannerChallenge: false,
+    scannerChallenge: null,
     debug: true,
     flags: 0,
     revealed: 0,
@@ -2320,11 +2374,15 @@ function startTutorial() {
   showTutorialStep();
 }
 
-function finishTutorial() {
+function hideTutorialOverlay() {
   elements.tutorialOverlay.hidden = true;
   elements.tutorialOverlay.classList.remove("has-target");
   elements.tutorialSpotlight.classList.add("is-hidden");
   tutorialTarget = null;
+}
+
+function finishTutorial() {
+  hideTutorialOverlay();
 
   if (tutorialHasWorld) {
     state.debug = false;
@@ -2375,6 +2433,7 @@ async function loadDefaultSettingsFile() {
 }
 
 async function initializeApplication() {
+  createScannerLevelButtons();
   createMaskEditor(elements.visionGrid, DEFAULT_VISION_OFFSETS, updateVisionSettings);
   createMaskEditor(elements.scannerGrid, CROSS_SCAN_OFFSETS);
   addMineType("1", 10);
@@ -2403,19 +2462,24 @@ elements.startButton.addEventListener("click", () => {
   else beginGame();
 });
 elements.newGameButton.addEventListener("click", () => {
-  if (networkSession.mode === "network" && networkSession.isHost) resetNetworkGame();
-  else if (networkSession.mode === "network") void leaveNetworkRoom();
-  else if (state.scannerChallenge) {
-    showModeSelection();
-    elements.scannerChallengeButton.focus({ preventScroll: true });
-  }
+  if (networkSession.mode === "network") resetNetworkGame();
   else {
     if (state.quickPlay) applyLoadedSettings(serializeSettings(state));
     returnToSetup();
   }
 });
 elements.playAgainButton.addEventListener("click", () => startBoard(state, { quickPlay: state.quickPlay }));
-elements.challengeRetryButton.addEventListener("click", startScannerChallenge);
+elements.challengeRetryButton.addEventListener("click", () => {
+  const { levelIndex, variantIndex } = state.scannerChallenge;
+  startScannerChallenge(levelIndex, variantIndex);
+});
+elements.challengeVariantButton.addEventListener("click", () => {
+  const { levelIndex, variantIndex } = state.scannerChallenge;
+  const variantCount = SCANNER_CHALLENGES[levelIndex].variants.length;
+  startScannerChallenge(levelIndex, (variantIndex + 1) % variantCount);
+});
+elements.challengeLevelsButton.addEventListener("click", showScannerChallengeLevels);
+elements.challengeNextLevelButton.addEventListener("click", () => startScannerChallenge(state.scannerChallenge.levelIndex + 1));
 elements.scanButton.addEventListener("click", () => {
   scannerArmed = !scannerArmed;
   updateScannerControls();
@@ -2451,22 +2515,16 @@ elements.resetScannerButton.addEventListener("click", () => setMaskOffsets(eleme
 elements.clearScannerButton.addEventListener("click", () => setMaskOffsets(elements.scannerGrid, []));
 elements.scannerChargeInput.addEventListener("input", updateSummary);
 elements.quickPlayButton.addEventListener("click", startQuickPlay);
-elements.scannerChallengeButton.addEventListener("click", startScannerChallenge);
+elements.scannerChallengeButton.addEventListener("click", showScannerChallengeLevels);
 elements.singlePlayerButton.addEventListener("click", startSinglePlayerMode);
 elements.menuTutorialButton.addEventListener("click", () => {
   startSinglePlayerMode();
   startTutorial();
 });
-elements.setupBackButton.addEventListener("click", showModeSelection);
+document.querySelectorAll("[data-main-menu]").forEach(button => button.addEventListener("click", showModeSelection));
 if (!SINGLE_PLAYER_BUILD) elements.networkPlayerButton.addEventListener("click", showNetworkMenu);
-elements.networkBackButton.addEventListener("click", () => {
-  if (networkSession.clientId) void leaveNetworkRoom();
-  else showModeSelection();
-});
 elements.createRoomButton.addEventListener("click", createNetworkRoom);
 elements.joinRoomButton.addEventListener("click", joinNetworkRoom);
-elements.leaveWaitingButton.addEventListener("click", () => void leaveNetworkRoom());
-elements.leaveHostRoomButton.addEventListener("click", () => void leaveNetworkRoom());
 elements.roomCodeInput.addEventListener("input", () => {
   elements.roomCodeInput.value = elements.roomCodeInput.value.toUpperCase().replace(/[^A-Z2-9]/g, "").slice(0, 5);
 });

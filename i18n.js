@@ -10,8 +10,16 @@
     ["Язык интерфейса", "Interface language"],
     ["Начало игры", "Start"], ["Выберите режим", "Choose a mode"],
     ["Быстрая игра", "Quick Play"], ["Поле 7 × 7 с минами +1 и −1", "A 7 × 7 board with +1 and −1 mines"],
-    ["Испытание со сканером", "Scanner Challenge"], ["Авторское поле 5 × 5 и два заряда", "A handcrafted 5 × 5 board with two charges"],
-    ["На поле две мины +1 и одна −1. Обычные подсказки подходят для двух раскладок. Сделайте замер на открытой клетке, чтобы различить их.", "The board has two +1 mines and one −1 mine. The regular clues fit two layouts. Scan an open cell to tell them apart."],
+    ["Испытание со сканером", "Scanner Challenge"], ["Три уровня и несколько раскладок", "Three levels with multiple layouts"],
+    ["Первый замер", "First Scan"], ["Найди цель", "Find the Scan"], ["Два замера", "Two Scans"],
+    ["Начните с подсвеченной клетки, чтобы разобраться, как работает сканер.", "Follow the highlighted clue to learn how the scan works."],
+    ["Определите, на какую открытую клетку стоит потратить заряд.", "Find which of the open clues is worth scanning."],
+    ["Используйте оба заряда, чтобы различить четыре возможные раскладки.", "Use both charges to narrow down four possible layouts."],
+    ["Просканируйте подсвеченный ноль. Рядом могут быть мины, веса которых взаимно погашаются.", "Scan the highlighted zero. Its neighbors can contain mines whose weights cancel out."],
+    ["Обычные подсказки подходят для двух раскладок. Сравните суммы по кресту, прежде чем выбрать клетку для замера.", "Two layouts fit the regular clues. Compare their cross sums before choosing a cell to scan."],
+    ["Обычные подсказки подходят для четырёх раскладок. После первого замера найдите клетку, которая поможет различить оставшиеся варианты.", "Four layouts fit the regular clues. After your first reading, look for a scan that separates the remaining possibilities."],
+    ["Первая цель для замера", "Suggested first scan"], ["Другая раскладка", "New Variant"],
+    ["Уровни", "Levels"], ["Следующий уровень", "Next Level"],
     ["Повторить попытку", "Retry"], ["Вы задели мину. Попробуйте ещё раз.", "You hit a mine. Try again."],
     ["Заряды закончились. Можно продолжить или начать испытание заново.", "You're out of charges. You can keep playing or retry the challenge."],
     ["Маска сканера", "Scanner Mask"], ["Редактор маски сканера 7 на 7", "7 by 7 scanner mask editor"],
@@ -136,6 +144,7 @@
   const attributes = ["aria-label", "aria-description", "title", "placeholder"];
 
   const dynamicRu = [
+    [/^Раскладка (\d+) из (\d+)$/, "Variant $1 of $2"],
     [/^Смещения сканера \(строка, столбец\): (.+)$/, "Scanner offsets (row, column): $1"],
     [/^Замер сканера: (.+)$/, "Scanner reading: $1"],
     [/^из (\d+) клеток$/, "of $1 cells"],
@@ -176,6 +185,7 @@
   ];
 
   const dynamicEn = [
+    [/^Variant (\d+) of (\d+)$/, "Раскладка $1 из $2"],
     [/^Scanner offsets \(row, column\): (.+)$/, "Смещения сканера (строка, столбец): $1"],
     [/^Scanner reading: (.+)$/, "Замер сканера: $1"],
     [/^of (\d+) cells$/, "из $1 клеток"],
