@@ -14,8 +14,9 @@
 - Отдельная настройка знания решателем точного количества мин каждого веса.
 - Сохранение и загрузка настроек и игровых миров в JSON.
 - Встроенное обучение и режим просмотра всех мин.
-- Быстрый старт на поле 5×5 с минами `+1` и `−1`, повтор партии с теми же настройками в один клик.
+- Быстрый старт на поле 7×7 с пятью минами `+1` и двумя `−1`, повтор партии с теми же настройками в один клик.
 - Два заряда и маска-крест в быстрой игре. В своей игре маска и количество зарядов сканера настраиваются.
+- Испытание со сканером на авторском поле 5×5, где обычным подсказкам соответствуют две раскладки. Повтор возвращает исходное поле и два заряда.
 - Русский и английский интерфейс с переключателем в верхней части игры.
 - Одиночная и совместная игра через комнаты с паролями.
 - Общие именные метки игроков, исчезающие через 10 секунд.
@@ -56,6 +57,7 @@ Compress-Archive -LiteralPath (Get-ChildItem dist/itch -File).FullName -Destinat
 - Средняя кнопка в сетевой игре — поставить общую именную метку на 10 секунд.
 - Кнопка «Показать мины» — включить или выключить отладочный просмотр в одиночной игре.
 - «Сканировать», затем открытая клетка — показать сумму весов по маске сканера рядом с обычной подсказкой. Каждый замер расходует один заряд. Тот же замер при повторном нажатии не расходует заряд, а «Играть снова» пополняет заряды.
+- «Посмотреть маску» показывает область замера во время партии. Просмотр доступен после расходования зарядов.
 
 Маска сканера и количество зарядов задаются до начала своей игры. По умолчанию доступны два заряда. Ноль зарядов или пустая маска отключают сканер. Встроенный решатель проверяет поле по обычным подсказкам. Сохранение мира включает сделанные замеры и оставшиеся заряды.
 
@@ -103,7 +105,9 @@ Weighted Minesweeper is a variant where every mine has its own weight. A reveale
 
 The game includes custom mine and flag types, a 7×7 field-of-view editor, no-guess generation with a built-in solver, JSON saves, a tutorial, debug mine visibility, and password-protected multiplayer rooms. Players in a room share one board and can place named ten-second markers with the middle mouse button.
 
-In single player, select **Scan**, then an open cell, to see an extra sum. Quick Play gives you two charges and a cross-shaped mask. In Custom Game, set the charge limit and mask before starting. Zero charges or an empty mask disables the scanner. The solver uses the regular clues.
+In single player, select **Scan**, then an open cell, to see an extra sum. **View Mask** shows the scan pattern during the game. Quick Play starts on a 7×7 board with five `+1` mines, two `−1` mines, and two charges with a cross-shaped mask. In Custom Game, set the charge limit and mask before starting. Zero charges or an empty mask disables the scanner. The solver uses the regular clues.
+
+**Scanner Challenge** starts with a set of clues that fit two mine layouts. A well-placed cross scan identifies the correct layout. **Retry** restores the starting clues and both charges.
 
 Install Node.js 18 or newer, then run:
 

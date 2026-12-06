@@ -9,13 +9,18 @@
     ["Цифра в клетке — сумма весов всех мин в её поле зрения. Дроби, отрицательные значения и своя геометрия меняют привычную игру.", "A cell shows the total weight of every mine in its field of view. Fractions, negative values, and custom geometry transform the familiar game."],
     ["Язык интерфейса", "Interface language"],
     ["Начало игры", "Start"], ["Выберите режим", "Choose a mode"],
-    ["Быстрая игра", "Quick Play"], ["Поле 5 × 5 с минами +1 и −1", "A 5 × 5 board with +1 and −1 mines"],
+    ["Быстрая игра", "Quick Play"], ["Поле 7 × 7 с минами +1 и −1", "A 7 × 7 board with +1 and −1 mines"],
+    ["Испытание со сканером", "Scanner Challenge"], ["Авторское поле 5 × 5 и два заряда", "A handcrafted 5 × 5 board with two charges"],
+    ["На поле две мины +1 и одна −1. Обычные подсказки подходят для двух раскладок. Сделайте замер на открытой клетке, чтобы различить их.", "The board has two +1 mines and one −1 mine. The regular clues fit two layouts. Scan an open cell to tell them apart."],
+    ["Повторить попытку", "Retry"], ["Вы задели мину. Попробуйте ещё раз.", "You hit a mine. Try again."],
+    ["Заряды закончились. Можно продолжить или начать испытание заново.", "You're out of charges. You can keep playing or retry the challenge."],
     ["Маска сканера", "Scanner Mask"], ["Редактор маски сканера 7 на 7", "7 by 7 scanner mask editor"],
     ["Выберите клетки, веса мин в которых суммирует сканер. Ноль зарядов или пустая маска отключают сканер.", "Choose which cells contribute to the scan. Set charges to zero or clear the mask to disable the scanner."],
     ["Заряды сканера", "Scanner Charges"],
     ["Укажите целое неотрицательное число зарядов сканера.", "Enter a whole number of scanner charges, zero or higher."],
     ["Маска-крест", "Cross Mask"], ["Очистить маску", "Clear Mask"],
     ["Сканировать", "Scan"], ["Осталось зарядов", "Charges left"],
+    ["Посмотреть маску", "View Mask"], ["Точка отмечает клетку замера. Синие клетки входят в сумму.", "The dot marks the scanned cell. Blue cells contribute to the sum."],
     ["Выберите открытую клетку без замера или нажмите кнопку сканера ещё раз для отмены.", "Choose an unscanned open cell, or select Scan again to cancel."],
     ["Сканер суммирует веса четырёх соседей по кресту.", "The scanner adds the weights of the four edge-sharing neighbors."],
     ["Сканер суммирует веса по выбранной маске.", "The scanner adds mine weights using the selected mask."],
@@ -23,7 +28,7 @@
     ["В файле повреждены замеры сканера.", "The scan data in this file is invalid."],
     ["Своя игра", "Custom Game"], ["Настройте поле, веса мин и флаги", "Customize the board, mine weights, and flags"],
     ["В меню", "Main Menu"], ["Изменить настройки", "Change Settings"], ["Играть снова", "Play Again"],
-    ["Две соседние мины могут дать 0. На этом поле две мины +1 и одна −1. Отметьте каждую флагом её веса.", "Two neighboring mines can add up to 0. This board has two +1 mines and one −1 mine. Mark each with the matching flag."],
+    ["Две соседние мины могут дать 0. Отметьте каждую мину флагом её веса.", "Two neighboring mines can add up to 0. Mark each mine with the matching flag."],
     ["Сетевая игра", "Multiplayer"], ["Создать комнату или войти по коду", "Create a room or join by code"],
     ["Совместная партия", "Shared game"], ["Назад", "Back"],
     ["Все игроки открывают адрес запущенного", "Every player opens the address of the running"],
@@ -131,6 +136,7 @@
   const attributes = ["aria-label", "aria-description", "title", "placeholder"];
 
   const dynamicRu = [
+    [/^Смещения сканера \(строка, столбец\): (.+)$/, "Scanner offsets (row, column): $1"],
     [/^Замер сканера: (.+)$/, "Scanner reading: $1"],
     [/^из (\d+) клеток$/, "of $1 cells"],
     [/^Мина (\d+): (.+)$/, "Mine $1: $2"],
@@ -170,6 +176,7 @@
   ];
 
   const dynamicEn = [
+    [/^Scanner offsets \(row, column\): (.+)$/, "Смещения сканера (строка, столбец): $1"],
     [/^Scanner reading: (.+)$/, "Замер сканера: $1"],
     [/^of (\d+) cells$/, "из $1 клеток"],
     [/^Mine (\d+): (.+)$/, "Мина $1: $2"],

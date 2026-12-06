@@ -30,10 +30,15 @@
       <p class="step-label">Начало игры</p>
       <h2 id="modeTitle">Выберите режим</h2>
       <div class="mode-actions">
-        <button id="quickPlayButton" class="mode-card mode-card-primary" type="button" disabled>
+        <button id="scannerChallengeButton" class="mode-card mode-card-primary" type="button" disabled>
+          <span class="mode-icon" aria-hidden="true">◎</span>
+          <strong>Испытание со сканером</strong>
+          <small>Авторское поле 5 × 5 и два заряда</small>
+        </button>
+        <button id="quickPlayButton" class="mode-card" type="button" disabled>
           <span class="mode-icon" aria-hidden="true">▶</span>
           <strong>Быстрая игра</strong>
-          <small>Поле 5 × 5 с минами +1 и −1</small>
+          <small>Поле 7 × 7 с минами +1 и −1</small>
         </button>
         <button id="singlePlayerButton" class="mode-card" type="button" disabled>
           <span class="mode-icon" aria-hidden="true">●</span>
@@ -249,6 +254,7 @@
           <button id="debugButton" class="button button-debug" type="button" aria-pressed="false">
             <span class="eye-icon" aria-hidden="true">◉</span> Показать мины
           </button>
+          <button id="challengeRetryButton" class="button button-ghost is-hidden" type="button">Повторить попытку</button>
           <button id="newGameButton" class="button button-ghost" type="button">Изменить настройки</button>
         </div>
       </div>
@@ -268,7 +274,13 @@
       </div>
       <div id="quickPlayHint" class="quick-play-hint" hidden>
         <strong>+1 + (−1) = 0</strong>
-        <p>Две соседние мины могут дать 0. На этом поле две мины +1 и одна −1. Отметьте каждую флагом её веса.</p>
+        <p>
+          <span>Две соседние мины могут дать 0. Отметьте каждую мину флагом её веса.</span>
+          <span id="quickPlayMineCounts" class="quick-play-mine-counts"></span>
+        </p>
+      </div>
+      <div id="scannerChallengeHint" class="quick-play-hint" hidden>
+        <p>На поле две мины +1 и одна −1. Обычные подсказки подходят для двух раскладок. Сделайте замер на открытой клетке, чтобы различить их.</p>
       </div>
       <div id="scannerControls" class="scanner-controls" hidden>
         <button id="scanButton" class="button button-ghost" type="button" aria-pressed="false" aria-describedby="scannerHelp" disabled>Сканировать</button>
@@ -276,6 +288,13 @@
           <span class="scanner-counter" aria-live="polite">Осталось зарядов <strong id="scannerCharges">2</strong></span>
           <p id="scannerHelp"></p>
         </div>
+        <details id="scannerMaskDetails" class="scanner-mask-details">
+          <summary class="button button-ghost">Посмотреть маску</summary>
+          <div class="scanner-mask-panel">
+            <div id="scannerMaskPreview" class="scanner-mask-grid" role="img"></div>
+            <p>Точка отмечает клетку замера. Синие клетки входят в сумму.</p>
+          </div>
+        </details>
       </div>
       <div class="board-scroller">
         <div id="board" class="board" role="grid" aria-label="Игровое поле"></div>

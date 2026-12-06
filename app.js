@@ -7,10 +7,20 @@ const DEFAULT_VISION_OFFSETS = [
 ];
 const CROSS_SCAN_OFFSETS = [[-1, 0], [0, -1], [0, 1], [1, 0]];
 const DEFAULT_SCANNER_CHARGES = 2;
+const MASK_RADIUS = 3;
 const SINGLE_PLAYER_BUILD = document.documentElement.hasAttribute("data-single-player");
-const QUICK_PLAY_MINE_TYPES = [
-  { id: "quick-positive", weight: { numerator: 1n, denominator: 1n }, count: 2, name: "+1", color: "#c8f44c" },
-  { id: "quick-negative", weight: { numerator: -1n, denominator: 1n }, count: 1, name: "−1", color: "#ff646f" }
+const SIGNED_MINE_TYPES = [
+  { symbol: "+", id: "quick-positive", weight: { numerator: 1n, denominator: 1n }, name: "+1", color: "#c8f44c" },
+  { symbol: "-", id: "quick-negative", weight: { numerator: -1n, denominator: 1n }, name: "−1", color: "#ff646f" }
+];
+const QUICK_PLAY_SETTINGS = { rows: 7, columns: 7, mineCounts: { "+": 5, "-": 2 } };
+// The signs place mines, o starts open, and . starts closed.
+const SCANNER_CHALLENGE_GRID = [
+  "-.o.+",
+  ".o+o.",
+  ".ooo.",
+  ".....",
+  "....."
 ];
 
 const elements = {
@@ -19,6 +29,7 @@ const elements = {
   setupPanel: document.querySelector("#setupPanel"),
   gamePanel: document.querySelector("#gamePanel"),
   quickPlayButton: document.querySelector("#quickPlayButton"),
+  scannerChallengeButton: document.querySelector("#scannerChallengeButton"),
   singlePlayerButton: document.querySelector("#singlePlayerButton"),
   menuTutorialButton: document.querySelector("#menuTutorialButton"),
   setupBackButton: document.querySelector("#setupBackButton"),
@@ -87,11 +98,16 @@ const elements = {
   startButton: document.querySelector("#startButton"),
   newGameButton: document.querySelector("#newGameButton"),
   playAgainButton: document.querySelector("#playAgainButton"),
+  challengeRetryButton: document.querySelector("#challengeRetryButton"),
   quickPlayHint: document.querySelector("#quickPlayHint"),
+  quickPlayMineCounts: document.querySelector("#quickPlayMineCounts"),
+  scannerChallengeHint: document.querySelector("#scannerChallengeHint"),
   scannerControls: document.querySelector("#scannerControls"),
   scanButton: document.querySelector("#scanButton"),
   scannerCharges: document.querySelector("#scannerCharges"),
   scannerHelp: document.querySelector("#scannerHelp"),
+  scannerMaskDetails: document.querySelector("#scannerMaskDetails"),
+  scannerMaskPreview: document.querySelector("#scannerMaskPreview"),
   debugButton: document.querySelector("#debugButton"),
   saveWorldButton: document.querySelector("#saveWorldButton"),
   setupError: document.querySelector("#setupError"),
@@ -125,6 +141,7 @@ const state = {
   started: false,
   ended: false,
   quickPlay: false,
+  scannerChallenge: false,
   debug: false,
   flags: 0,
   revealed: 0,
@@ -261,8 +278,8 @@ function setMaskOffsets(grid, offsets) {
 
 function createMaskEditor(grid, defaultOffsets, onChange) {
   const fragment = document.createDocumentFragment();
-  for (let rowOffset = -3; rowOffset <= 3; rowOffset += 1) {
-    for (let columnOffset = -3; columnOffset <= 3; columnOffset += 1) {
+  for (let rowOffset = -MASK_RADIUS; rowOffset <= MASK_RADIUS; rowOffset += 1) {
+    for (let columnOffset = -MASK_RADIUS; columnOffset <= MASK_RADIUS; columnOffset += 1) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "vision-cell";
@@ -438,14 +455,12 @@ function beginGame() {
   startBoard(settings);
 }
 
-function startQuickPlay() {
-  networkSession.mode = "single";
-  restoreLocalControls();
-  const mineDefinitions = QUICK_PLAY_MINE_TYPES.map(({ id, weight, count }) => ({ id, weight, count }));
-  const flagDefinitions = QUICK_PLAY_MINE_TYPES.map(({ id, name, color }) => ({ id: `${id}-flag`, name, color, mineTypeIds: [id] }));
-  startBoard({
-    rows: 5,
-    columns: 5,
+function createSignedBoardSettings({ rows, columns, mineCounts }) {
+  const mineDefinitions = SIGNED_MINE_TYPES.map(({ symbol, id, weight }) => ({ id, weight, count: mineCounts[symbol] }));
+  const flagDefinitions = SIGNED_MINE_TYPES.map(({ id, name, color }) => ({ id: `${id}-flag`, name, color, mineTypeIds: [id] }));
+  return {
+    rows,
+    columns,
     mineDefinitions,
     flagDefinitions,
     totalMines: mineDefinitions.reduce((total, mine) => total + mine.count, 0),
@@ -455,10 +470,40 @@ function startQuickPlay() {
     visionOffsets: DEFAULT_VISION_OFFSETS,
     scannerOffsets: CROSS_SCAN_OFFSETS,
     scannerChargeLimit: DEFAULT_SCANNER_CHARGES
-  }, { quickPlay: true });
+  };
 }
 
-function startBoard(settings, { quickPlay = false } = {}) {
+function startQuickPlay() {
+  networkSession.mode = "single";
+  restoreLocalControls();
+  startBoard(createSignedBoardSettings(QUICK_PLAY_SETTINGS), { quickPlay: true });
+}
+
+function startScannerChallenge() {
+  networkSession.mode = "single";
+  restoreLocalControls();
+  const opening = SCANNER_CHALLENGE_GRID.join("");
+  const symbols = [...opening];
+  const mineCounts = Object.fromEntries(SIGNED_MINE_TYPES.map(({ symbol }) => [symbol, symbols.filter(cell => cell === symbol).length]));
+  const settings = createSignedBoardSettings({ rows: SCANNER_CHALLENGE_GRID.length, columns: SCANNER_CHALLENGE_GRID[0].length, mineCounts });
+  startBoard({ ...settings, logicMode: false }, { scannerChallenge: true });
+
+  const [positiveMine, negativeMine] = state.mineDefinitions;
+  const minesBySymbol = { "+": positiveMine, "-": negativeMine };
+  applyMineLayout(symbols.flatMap((symbol, index) => {
+    const mine = minesBySymbol[symbol];
+    return mine ? [{ index, typeId: mine.id, weight: mine.weight }] : [];
+  }));
+  state.started = true;
+  state.cells.forEach(cell => {
+    if (opening[cell.index] === "o") revealSafeCell(cell);
+  });
+  updateScannerControls();
+  state.cells[opening.indexOf("o")].element.focus({ preventScroll: true });
+  startTimer();
+}
+
+function startBoard(settings, { quickPlay = false, scannerChallenge = false } = {}) {
   stopTimer();
   Object.assign(state, {
     rows: settings.rows,
@@ -478,6 +523,7 @@ function startBoard(settings, { quickPlay = false } = {}) {
     started: false,
     ended: false,
     quickPlay,
+    scannerChallenge,
     debug: false,
     flags: 0,
     revealed: 0,
@@ -487,9 +533,16 @@ function startBoard(settings, { quickPlay = false } = {}) {
   setVisibleMainPanel(elements.gamePanel);
   elements.playAgainButton.hidden = true;
   elements.quickPlayHint.hidden = !quickPlay;
+  if (quickPlay) {
+    elements.quickPlayMineCounts.textContent = SIGNED_MINE_TYPES.map(({ id, name }) => {
+      const { count } = state.mineDefinitions.find(mine => mine.id === id);
+      return `${count} × (${name})`;
+    }).join(" · ");
+  }
+  setScannerChallengeControls(scannerChallenge);
   elements.debugButton.setAttribute("aria-pressed", "false");
   elements.debugButton.innerHTML = '<span class="eye-icon" aria-hidden="true">◉</span> Показать мины';
-  elements.gameTitle.textContent = `${state.columns} × ${state.rows}`;
+  elements.gameTitle.textContent = scannerChallenge ? "Испытание со сканером" : `${state.columns} × ${state.rows}`;
   elements.gameMessage.className = "game-message";
   elements.gameMessage.textContent = "";
   createEmptyBoard();
@@ -536,6 +589,7 @@ function createEmptyBoard() {
   }
   elements.board.append(fragment);
   buildVisibleCellCache();
+  renderScannerMask(state.scannerOffsets);
   updateScannerControls();
 }
 
@@ -1101,6 +1155,33 @@ function renderScannerResult(cell) {
   cell.element.append(reading);
 }
 
+function renderScannerMask(offsets) {
+  elements.scannerMaskDetails.open = false;
+  const preview = elements.scannerMaskPreview;
+  preview.replaceChildren();
+  if (!offsets.length) {
+    preview.removeAttribute("aria-label");
+    return;
+  }
+
+  const selected = new Set(offsets.map(([row, column]) => offsetKey(row, column)));
+  const fragment = document.createDocumentFragment();
+  for (let row = -MASK_RADIUS; row <= MASK_RADIUS; row += 1) {
+    for (let column = -MASK_RADIUS; column <= MASK_RADIUS; column += 1) {
+      const cell = document.createElement("span");
+      cell.className = "scanner-mask-cell";
+      cell.classList.toggle("selected", selected.has(offsetKey(row, column)));
+      if (row === 0 && column === 0) {
+        cell.classList.add("center");
+        cell.textContent = "●";
+      }
+      fragment.append(cell);
+    }
+  }
+  preview.setAttribute("aria-label", `Смещения сканера (строка, столбец): ${offsets.map(([row, column]) => `(${row}, ${column})`).join(", ")}`);
+  preview.append(fragment);
+}
+
 function updateScannerControls() {
   const enabled = state.scannerOffsets.length > 0 && state.scannerChargeLimit > 0;
   elements.scannerControls.hidden = !enabled;
@@ -1110,9 +1191,15 @@ function updateScannerControls() {
   elements.scanButton.disabled = state.ended || !charges || state.revealed === state.scannedCells.size;
   elements.scanButton.setAttribute("aria-pressed", String(scannerArmed));
   elements.scannerCharges.textContent = String(charges);
-  elements.scannerHelp.textContent = scannerArmed
-    ? "Выберите открытую клетку без замера или нажмите кнопку сканера ещё раз для отмены."
-    : (state.quickPlay ? "Сканер суммирует веса четырёх соседей по кресту." : "Сканер суммирует веса по выбранной маске.");
+  if (scannerArmed) {
+    elements.scannerHelp.textContent = "Выберите открытую клетку без замера или нажмите кнопку сканера ещё раз для отмены.";
+  } else if (state.scannerChallenge && !state.ended && charges === 0) {
+    elements.scannerHelp.textContent = "Заряды закончились. Можно продолжить или начать испытание заново.";
+  } else {
+    elements.scannerHelp.textContent = state.quickPlay || state.scannerChallenge
+      ? "Сканер суммирует веса четырёх соседей по кресту."
+      : "Сканер суммирует веса по выбранной маске.";
+  }
 }
 
 function revealSafeArea(startIndex) {
@@ -1257,25 +1344,32 @@ function finishGame(won) {
   stopTimer();
   scannerArmed = false;
   updateScannerControls();
-  elements.playAgainButton.hidden = false;
+  elements.playAgainButton.hidden = state.scannerChallenge;
   elements.gameMessage.className = `game-message visible ${won ? "win" : "loss"}`;
-  elements.gameMessage.textContent = won
-    ? `Поле обезврежено за ${formatTime(state.seconds)}. Отличная работа!`
-    : "Вы задели мину. Все мины и их веса теперь открыты.";
+  if (won) {
+    elements.gameMessage.textContent = `Поле обезврежено за ${formatTime(state.seconds)}. Отличная работа!`;
+  } else {
+    elements.gameMessage.textContent = state.scannerChallenge
+      ? "Вы задели мину. Попробуйте ещё раз."
+      : "Вы задели мину. Все мины и их веса теперь открыты.";
+  }
 
-  state.cells.forEach(cell => {
-    if (!cell.mine) return;
-    cell.element.classList.remove("flagged", "debug-mine");
-    cell.element.style.removeProperty("--flag-color");
-    cell.element.classList.add("revealed", "mine");
-    cell.element.textContent = formatNumber(cell.weight);
-    cell.element.setAttribute("aria-label", `Мина весом ${formatNumber(cell.weight)}`);
-  });
-  elements.playAgainButton.focus();
+  if (won || !state.scannerChallenge) {
+    state.cells.forEach(cell => {
+      if (!cell.mine) return;
+      cell.element.classList.remove("flagged", "debug-mine");
+      cell.element.style.removeProperty("--flag-color");
+      cell.element.classList.add("revealed", "mine");
+      cell.element.textContent = formatNumber(cell.weight);
+      cell.element.setAttribute("aria-label", `Мина весом ${formatNumber(cell.weight)}`);
+    });
+  }
+  const retryButton = state.scannerChallenge ? elements.challengeRetryButton : elements.playAgainButton;
+  retryButton.focus();
 }
 
 function toggleDebug() {
-  if (isActiveNetworkGame()) return;
+  if (isActiveNetworkGame() || state.scannerChallenge) return;
   state.debug = !state.debug;
   elements.debugButton.setAttribute("aria-pressed", String(state.debug));
   elements.debugButton.innerHTML = state.debug
@@ -1376,7 +1470,7 @@ function saveSettings() {
 }
 
 function saveWorld() {
-  if (isActiveNetworkGame()) return;
+  if (isActiveNetworkGame() || state.scannerChallenge) return;
   const payload = {
     kind: "weighted-minesweeper-world",
     version: 1,
@@ -1417,7 +1511,7 @@ function readLoadedMask(offsets, errorMessage) {
   const validOffsets = offsets
     .filter(offset => Array.isArray(offset) && offset.length === 2)
     .map(offset => [Number(offset[0]), Number(offset[1])])
-    .filter(([row, column]) => Number.isInteger(row) && Number.isInteger(column) && Math.abs(row) <= 3 && Math.abs(column) <= 3 && (row !== 0 || column !== 0));
+    .filter(([row, column]) => Number.isInteger(row) && Number.isInteger(column) && Math.abs(row) <= MASK_RADIUS && Math.abs(column) <= MASK_RADIUS && (row !== 0 || column !== 0));
   const uniqueOffsets = new Set(validOffsets.map(([row, column]) => offsetKey(row, column)));
   if (validOffsets.length !== offsets.length || uniqueOffsets.size !== validOffsets.length) throw new Error(errorMessage);
   return validOffsets;
@@ -1559,10 +1653,18 @@ function setNetworkSettingsReadOnly(readOnly) {
   }
 }
 
+function setScannerChallengeControls(active) {
+  elements.scannerChallengeHint.hidden = !active;
+  elements.challengeRetryButton.classList.toggle("is-hidden", !active);
+  elements.saveWorldButton.classList.toggle("is-hidden", active);
+  elements.debugButton.classList.toggle("is-hidden", active);
+  elements.newGameButton.textContent = active ? "В меню" : "Изменить настройки";
+}
+
 function restoreLocalControls() {
   setNetworkSettingsReadOnly(false);
   elements.startButton.textContent = "Создать поле →";
-  elements.newGameButton.textContent = "Изменить настройки";
+  setScannerChallengeControls(false);
   elements.debugButton.disabled = false;
   elements.saveWorldButton.disabled = false;
   elements.loadWorldButton.disabled = false;
@@ -1574,6 +1676,7 @@ function restoreLocalControls() {
 
 function showModeSelection() {
   stopTimer();
+  scannerArmed = false;
   networkSession.mode = null;
   restoreLocalControls();
   setVisibleMainPanel(elements.modePanel);
@@ -1852,6 +1955,7 @@ function initializeNetworkBoard(settings, game) {
     started: true,
     ended: game.ended,
     quickPlay: false,
+    scannerChallenge: false,
     debug: false,
     flags: 0,
     revealed: 0,
@@ -2131,6 +2235,7 @@ function prepareTutorialWorld() {
     started: true,
     ended: false,
     quickPlay: false,
+    scannerChallenge: false,
     debug: true,
     flags: 0,
     revealed: 0,
@@ -2279,6 +2384,7 @@ async function initializeApplication() {
   syncLogicAttemptsState();
   await loadDefaultSettingsFile();
   elements.quickPlayButton.disabled = false;
+  elements.scannerChallengeButton.disabled = false;
   elements.singlePlayerButton.disabled = false;
   elements.menuTutorialButton.disabled = false;
   elements.networkPlayerButton.disabled = SINGLE_PLAYER_BUILD;
@@ -2299,12 +2405,17 @@ elements.startButton.addEventListener("click", () => {
 elements.newGameButton.addEventListener("click", () => {
   if (networkSession.mode === "network" && networkSession.isHost) resetNetworkGame();
   else if (networkSession.mode === "network") void leaveNetworkRoom();
+  else if (state.scannerChallenge) {
+    showModeSelection();
+    elements.scannerChallengeButton.focus({ preventScroll: true });
+  }
   else {
     if (state.quickPlay) applyLoadedSettings(serializeSettings(state));
     returnToSetup();
   }
 });
 elements.playAgainButton.addEventListener("click", () => startBoard(state, { quickPlay: state.quickPlay }));
+elements.challengeRetryButton.addEventListener("click", startScannerChallenge);
 elements.scanButton.addEventListener("click", () => {
   scannerArmed = !scannerArmed;
   updateScannerControls();
@@ -2340,6 +2451,7 @@ elements.resetScannerButton.addEventListener("click", () => setMaskOffsets(eleme
 elements.clearScannerButton.addEventListener("click", () => setMaskOffsets(elements.scannerGrid, []));
 elements.scannerChargeInput.addEventListener("input", updateSummary);
 elements.quickPlayButton.addEventListener("click", startQuickPlay);
+elements.scannerChallengeButton.addEventListener("click", startScannerChallenge);
 elements.singlePlayerButton.addEventListener("click", startSinglePlayerMode);
 elements.menuTutorialButton.addEventListener("click", () => {
   startSinglePlayerMode();
